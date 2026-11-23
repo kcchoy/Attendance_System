@@ -650,7 +650,8 @@ function loadEmployeeHistory() {
   });
 }
 
-// DOM 事件綁定
+// DOM 事件綁定（僅在瀏覽器環境執行；避免被誤推送至 GAS 伺服器時執行）
+if (typeof document !== 'undefined') {
 document.addEventListener('DOMContentLoaded', function() {
   updateClock();
   setInterval(updateClock, 1000);
@@ -809,3 +810,4 @@ document.addEventListener('DOMContentLoaded', function() {
     }).catch(function() { showView('login'); });
   } else { showView('login'); }
 });
+}
