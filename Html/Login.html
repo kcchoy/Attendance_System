@@ -1,0 +1,26 @@
+<div class="login-wrap">
+  <div class="login-card">
+    <div style="font-size:44px;">⏱</div>
+    <h1 style="font-size:22px;margin:8px 0;">員工打卡系統</h1>
+    <p style="color:var(--muted);font-size:14px;margin-bottom:20px;">請登入系統以開始使用。首次設定密碼請聯絡管理員發送電郵連結。</p>
+    <form id="login-form">
+      <div style="text-align:left;">
+        <label>登入電郵</label>
+        <input name="email" type="text" inputmode="email" autocomplete="username" required placeholder="name@example.com">
+        <p style="color:var(--muted);font-size:12px;margin:0 0 12px;">尚未設定電郵的舊帳號暫時沿用原登入帳號。</p>
+        <label>密碼</label>
+        <input name="password" type="password" required placeholder="請輸入密碼">
+      </div>
+      <button type="submit" class="btn primary" style="width:100%;margin-top:10px;">登入</button>
+    </form>
+    <form id="password-setup-form" style="display:none;text-align:left;">
+      <h2 style="font-size:20px;">設定登入密碼</h2>
+      <p style="color:var(--muted);font-size:14px;">密碼最少 10 個字元。設定連結一小時內有效且只能使用一次。</p>
+      <label>新密碼</label>
+      <input name="newPassword" type="password" minlength="10" maxlength="128" required autocomplete="new-password">
+      <label>確認新密碼</label>
+      <input name="confirmPassword" type="password" minlength="10" maxlength="128" required autocomplete="new-password">
+      <button type="submit" class="btn primary" style="width:100%;margin-top:10px;">設定密碼</button>
+    </form>
+  </div>
+</div>

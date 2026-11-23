@@ -1,0 +1,69 @@
+<div class="app">
+  <header class="topbar">
+    <div class="brand">⏱ 打卡系統 · 管理員</div>
+    <div>
+      <span id="admin-name-display" style="margin-right:10px;color:var(--muted);"></span>
+      <button id="btn-admin-logout" class="btn ghost">登出</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="tabs">
+      <button class="tab admin-tab" data-tab="employees">員工管理</button>
+      <button class="tab admin-tab" data-tab="jobs">工作項目</button>
+      <button class="tab admin-tab" data-tab="assign">工作排班</button>
+      <button class="tab admin-tab active" data-tab="punches">打卡紀錄</button>
+      <button class="tab admin-tab" data-tab="settle">月薪結算</button>
+    </div>
+
+    <!-- 1. 員工管理 -->
+    <div id="admin-tab-employees" class="admin-panel card" style="display:none;">
+      <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;">
+        <button id="btn-refresh-employees" class="btn small">🔄 重新載入員工</button>
+      </div>
+      <div id="admin-employee-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
+    </div>
+
+    <!-- 2. 工作項目 -->
+    <div id="admin-tab-jobs" class="admin-panel card" style="display:none;">
+      <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;">
+        <button id="btn-refresh-jobs" class="btn small">🔄 重新載入項目</button>
+      </div>
+      <div id="admin-job-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
+    </div>
+
+    <!-- 3. 工作排班 -->
+    <div id="admin-tab-assign" class="admin-panel card" style="display:none;">
+      <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;">
+        <label>選擇日期：<input type="date" id="assign-date-input"></label>
+        <label>員工：
+          <select id="assign-employee-name">
+            <option value="">全部員工</option>
+          </select>
+        </label>
+        <button id="btn-refresh-assign" class="btn small">🔍 查詢排班</button>
+        <button id="btn-sync-assign-calendar" class="btn primary small">🔄 立即同步今日日曆</button>
+      </div>
+      <div id="admin-assign-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">請點擊查詢</div></div>
+    </div>
+
+    <!-- 4. 打卡紀錄 -->
+    <div id="admin-tab-punches" class="admin-panel card">
+      <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;">
+        <label>員工姓名：<input type="search" id="punch-employee-name" placeholder="輸入姓名查詢"></label>
+        <button id="btn-refresh-punches" class="btn small">🔍 查詢打卡紀錄</button>
+      </div>
+      <div id="admin-punch-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">請點擊查詢</div></div>
+    </div>
+
+    <!-- 5. 月薪結算 -->
+    <div id="admin-tab-settle" class="admin-panel card" style="display:none;">
+      <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;">
+        <label>選擇月份：<input type="month" id="settle-month-input"></label>
+        <button id="btn-do-settle" class="btn primary small">⚡ 執行本月結算</button>
+        <button id="btn-refresh-settle" class="btn small">🔍 查詢結算紀錄</button>
+      </div>
+      <div id="admin-settle-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">請點擊查詢</div></div>
+    </div>
+  </main>
+</div>

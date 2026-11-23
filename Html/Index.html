@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="password-setup-token" content="<?= setupToken ?>">
+  <title>員工打卡系統</title>
+  <?!= Include('Layout'); ?>
+</head>
+<body>
+  <!-- 1. 登入畫面 -->
+  <div id="view-login" class="page-view">
+    <?!= Include('Login'); ?>
+  </div>
+
+  <!-- 2. 員工打卡主畫面 -->
+  <div id="view-employee" class="page-view" style="display:none;">
+    <?!= Include('Employee'); ?>
+  </div>
+
+  <!-- 3. 管理員後台畫面 -->
+  <div id="view-admin" class="page-view" style="display:none;">
+    <?!= Include('Admin'); ?>
+  </div>
+
+    <?!= Include('Client'); ?>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<div class="app">
+  <header class="topbar">
+    <div class="brand">⏱ 員工打卡系統</div>
+    <div>
+      <span id="emp-name-display" style="margin-right:10px;color:var(--muted);"></span>
+      <button id="btn-emp-logout" class="btn ghost">登出</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="card clock-card">
+      <div id="clock-now" class="clock-now">--:--:--</div>
+      <div id="clock-date" style="color:var(--muted);margin-bottom:14px;"></div>
+      <div id="punch-status" class="punch-status" role="status" aria-live="polite">正在確認打卡狀態…</div>
+      <div class="clock-actions">
+        <button id="btn-clock-in" class="btn primary big" style="display:none;">上班打卡</button>
+        <button id="btn-clock-out" class="btn primary big" style="display:none;">下班打卡</button>
+      </div>
+    </div>
+
+    <dialog id="clock-in-job-dialog" class="job-select-dialog" aria-labelledby="clock-in-job-title">
+      <form id="clock-in-job-form">
+        <h2 id="clock-in-job-title">選擇今日工作</h2>
+        <label for="clock-in-assignment">工作項目</label>
+        <select id="clock-in-assignment" required></select>
+        <p id="clock-in-job-help" class="job-select-help"></p>
+        <div class="job-select-actions">
+          <button type="button" id="cancel-clock-in-job" class="btn ghost">取消</button>
+          <button type="submit" id="confirm-clock-in-job" class="btn primary">上班打卡</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="card">
+      <h2>今日工作安排</h2>
+      <div id="today-work-list"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
+    </div>
+
+    <div class="card">
+      <h2>過去三個月工作安排</h2>
+      <div id="employee-past-range" style="color:var(--muted);margin-bottom:10px;"></div>
+      <div id="employee-past-weeks"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
+    </div>
+
+    <div class="card">
+      <h2>未來三個月工作安排</h2>
+      <div id="employee-future-range" style="color:var(--muted);margin-bottom:10px;"></div>
+      <div id="employee-future-weeks"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
+    </div>
+
+    <div class="card">
+      <h2>今日及過去三個月打卡記錄</h2>
+      <div id="employee-punch-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
+    </div>
+  </main>
+</div>
