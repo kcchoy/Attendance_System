@@ -16,17 +16,33 @@
         <button id="btn-clock-in" class="btn primary big" style="display:none;">上班打卡</button>
         <button id="btn-clock-out" class="btn primary big" style="display:none;">下班打卡</button>
       </div>
+      <div style="margin-top:10px;">
+        <button id="btn-adhoc-clock-in" class="btn ghost small" style="display:none;" type="button">臨時頂更 / 非日曆工作打卡</button>
+      </div>
     </div>
 
     <dialog id="clock-in-job-dialog" class="job-select-dialog" aria-labelledby="clock-in-job-title">
       <form id="clock-in-job-form">
-        <h2 id="clock-in-job-title">選擇今日工作</h2>
+        <h2 id="clock-in-job-title">選擇臨時頂更工作項目</h2>
         <label for="clock-in-assignment">工作項目</label>
-        <select id="clock-in-assignment" required></select>
+        <select id="clock-in-assignment"></select>
         <p id="clock-in-job-help" class="job-select-help"></p>
         <div class="job-select-actions">
           <button type="button" id="cancel-clock-in-job" class="btn ghost">取消</button>
           <button type="submit" id="confirm-clock-in-job" class="btn primary">上班打卡</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="clock-out-confirm-dialog" class="job-select-dialog" aria-labelledby="clock-out-confirm-title">
+      <form id="clock-out-confirm-form">
+        <h2 id="clock-out-confirm-title">確認今日已完成課堂</h2>
+        <p id="clock-out-summary" class="job-select-help" style="margin:0 0 10px;"></p>
+        <div id="clock-out-shift-list" style="display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto;"></div>
+        <p id="clock-out-total" style="margin:12px 0 0;font-weight:600;color:var(--primary);"></p>
+        <div class="job-select-actions">
+          <button type="button" id="cancel-clock-out-confirm" class="btn ghost">取消</button>
+          <button type="submit" id="submit-clock-out-confirm" class="btn primary">確認下班並結算</button>
         </div>
       </form>
     </dialog>

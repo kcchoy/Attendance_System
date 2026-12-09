@@ -52,7 +52,9 @@ function genId_(prefix, existing) {
     var n = parseInt(String(id).replace(/[^0-9]/g, ''), 10);
     if (!isNaN(n) && n > max) max = n;
   });
-  return prefix + ('0000' + (max + 1)).slice(-4);
+  var next = String(max + 1);
+  while (next.length < 4) next = '0' + next;
+  return prefix + next;
 }
 
 function sanitizeEmployee_(emp) {

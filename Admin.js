@@ -8,6 +8,7 @@ function listEmployees(token) {
   return readAll_('Employees')
     .sort(function (a, b) { return String(a['員工編號']).localeCompare(String(b['員工編號'])); })
     .map(function (e) {
+      var parsedBasePay = parseJobPay_(e['基本人工']);
       return {
         empId: String(e['員工編號'] || ''),
         name: String(e['姓名'] || ''),
@@ -17,6 +18,9 @@ function listEmployees(token) {
         role: String(e['角色'] || 'user'),
         type: String(e['類型'] || 'fulltime'),
         status: String(e['狀態'] || 'active'),
+        defaultJobId: String(e['預設工作編號'] || ''),
+        basePayMode: String(e['基本計薪方式'] || ''),
+        basePay: isFinite(parsedBasePay) ? parsedBasePay : '',
         note: String(e['備註'] || '')
       };
     });
@@ -24,6 +28,7 @@ function listEmployees(token) {
 
 function saveEmployee(token, data) {
   requireAdmin_(token);
+  data = data || {};
   if (!data.name) throw new Error('姓名為必填項。');
 
   var existing = data.empId ? findRow_('Employees', '員工編號', data.empId) : null;
@@ -37,6 +42,28 @@ function saveEmployee(token, data) {
   });
   if (duplicateEmail) throw new Error('此電郵地址已被其他員工使用。');
 
+  var defaultJobId = String(data.defaultJobId === undefined
+    ? (existing && existing['預設工作編號'] || '')
+    : data.defaultJobId).trim();
+  if (defaultJobId && !findRow_('Jobs', '工作編號', defaultJobId)) {
+    throw new Error('預設工作編號不存在於 Jobs。');
+  }
+  var basePayMode = String(data.basePayMode === undefined
+    ? (existing && existing['基本計薪方式'] || '')
+    : data.basePayMode).trim();
+  var basePayInput = data.basePay === undefined
+    ? (existing && existing['基本人工'])
+    : data.basePay;
+  var hasBasePay = basePayInput !== '' && basePayInput !== null && basePayInput !== undefined;
+  var basePay = hasBasePay ? parseJobPay_(basePayInput) : '';
+  if (basePayMode && !validPayMode_(basePayMode)) {
+    throw new Error('基本計薪方式只支援按小時或按次。');
+  }
+  if (basePayMode && (!isFinite(basePay) || basePay < 0)) {
+    throw new Error('請輸入有效的基本人工。');
+  }
+  if (!basePayMode && hasBasePay) throw new Error('請先選擇基本計薪方式。');
+
   if (existing) {
     var patch = {
       '姓名': data.name,
@@ -46,7 +73,10 @@ function saveEmployee(token, data) {
       '角色': data.role || 'user',
       '類型': data.type || 'fulltime',
       '狀態': data.status || existing['狀態'] || 'active',
-      '備註': data.note || ''
+      '備註': data.note || '',
+      '預設工作編號': defaultJobId,
+      '基本計薪方式': basePayMode,
+      '基本人工': basePay
     };
     if (data.newPassword) patch['密碼'] = hashPassword_(data.newPassword);
     updateRow_('Employees', existing.__row, patch);
@@ -65,7 +95,10 @@ function saveEmployee(token, data) {
     '類型': data.type || 'fulltime',
     '備註': data.note || '',
     '狀態': 'active',
-    '建立時間': getNowStr_()
+    '建立時間': getNowStr_(),
+    '預設工作編號': defaultJobId,
+    '基本計薪方式': basePayMode,
+    '基本人工': basePay
   });
   return { ok: true, msg: data.password ? '新員工已建立。' : '新員工已建立；請寄送密碼設定連結。' };
 }
@@ -82,36 +115,118 @@ function deleteEmployee(token, empId) {
 // listJobs 已移至 Payroll.js 作為 canonical 實作（供後台與 JSON API 共用），避免重複全域定義。
 
 // ==================== 3. 工作排班管理 ====================
-function listAssignments(token, date, empName) {
+function listAssignments(token, date, empName, unmatchedOnly) {
   requireAdmin_(token);
   var targetDate = date || getToday_();
   var nameQuery = String(empName || '').trim().toLowerCase();
+  var onlyUnmatched = unmatchedOnly === true || unmatchedOnly === 'true' || unmatchedOnly === 1 || unmatchedOnly === '1';
+  var today = getToday_();
   var rows = readAll_('Assignments');
 
   var filtered = rows.filter(function (a) {
-    var matchDate = fmtDate_(a['日期']) === targetDate;
+    var rowDate = fmtDate_(a['日期']);
+    if (onlyUnmatched) {
+      if (date ? (rowDate !== date) : (rowDate < today)) return false;
+      if (String(a['狀態'] || 'active') !== 'active') return false;
+      if (String(a['員工編號'] || '').trim()) return false;
+    } else {
+      if (rowDate !== targetDate) return false;
+    }
     var matchName = !nameQuery ||
       String(a['員工姓名'] || '').trim().toLowerCase().indexOf(nameQuery) !== -1;
-    return matchDate && matchName;
+    return matchName;
   });
 
   filtered.sort(function (a, b) {
-    return formatAssignmentTime_(a['開始時間']).localeCompare(formatAssignmentTime_(b['開始時間']));
+    var dDiff = fmtDate_(a['日期']).localeCompare(fmtDate_(b['日期']));
+    return dDiff || formatAssignmentTime_(a['開始時間']).localeCompare(formatAssignmentTime_(b['開始時間']));
   });
 
+  var context = getPayrollContext_();
   return filtered.map(function (a) {
+    var empId = String(a['員工編號'] || '');
+    var employee = (context.employeeById[empId] || [])[0];
+    var jobId = String(a['工作編號'] || (employee && employee['預設工作編號']) || '');
+    var pay = getAssignmentPayByJobId_(
+      jobId,
+      a['開始時間'],
+      a['結束時間'],
+      empId,
+      a,
+      context
+    );
+    if (isPrivateCommissionAssignment_(a, jobId)) {
+      pay = { payMode: '', payRate: 0, estimatedPay: 0, paySource: 'private_commission' };
+    }
+    var parsedCustomPay = parseJobPay_(a['自訂人工']);
     return {
       assignId: String(a['指派編號'] || ''),
       empId: String(a['員工編號'] || ''),
       empName: String(a['員工姓名'] || ''),
       date: fmtDate_(a['日期']),
       job: String(a['工作名稱'] || ''),
+      jobId: jobId,
       start: formatAssignmentTime_(a['開始時間']),
       end: formatAssignmentTime_(a['結束時間']),
+      payMode: pay.payMode,
+      payRate: pay.payRate,
+      estimatedPay: pay.estimatedPay,
+      paySource: pay.paySource,
+      customPayMode: String(a['自訂計薪方式'] || ''),
+      customPay: isFinite(parsedCustomPay) ? parsedCustomPay : '',
       location: String(a['地點'] || ''),
       note: String(a['備註'] || '')
     };
   });
+}
+
+function assignEmployeeToAssignment(token, assignmentId, empId) {
+  requireAdmin_(token);
+  var assignment = findRow_('Assignments', '指派編號', assignmentId);
+  if (!assignment) throw new Error('找不到該筆排班。');
+
+  var targetEmpId = String(empId || '').trim();
+  if (!targetEmpId) {
+    updateRow_('Assignments', assignment.__row, {
+      '員工編號': '',
+      '員工姓名': ''
+    });
+    return { ok: true, msg: '已清除該筆排班的指派員工。' };
+  }
+
+  var employee = findRow_('Employees', '員工編號', targetEmpId);
+  if (!employee || String(employee['狀態'] || 'active') !== 'active') {
+    throw new Error('找不到有效的在職員工。');
+  }
+  updateRow_('Assignments', assignment.__row, {
+    '員工編號': String(employee['員工編號']),
+    '員工姓名': String(employee['姓名'] || '')
+  });
+  return { ok: true, msg: '已將排班指派給「' + employee['姓名'] + '」。' };
+}
+
+function updateAssignmentPay(token, assignmentId, data) {
+  requireAdmin_(token);
+  var assignment = findRow_('Assignments', '指派編號', assignmentId);
+  if (!assignment) throw new Error('找不到該筆排班。');
+  data = data || {};
+  var payInput = data.pay === null || data.pay === undefined ? '' : String(data.pay).trim();
+  if (!payInput) {
+    updateRow_('Assignments', assignment.__row, {
+      '自訂計薪方式': '',
+      '自訂人工': ''
+    });
+    return { ok: true, msg: '已清除該筆排班的單堂自訂人工。' };
+  }
+  var mode = normalizePayMode_(data.mode);
+  var pay = parseJobPay_(payInput);
+  if (!validPayMode_(mode)) throw new Error('單堂自訂計薪方式只支援按小時或按次。');
+  if (!isFinite(pay) || pay < 0) throw new Error('請輸入有效的非負人工。');
+  updateRow_('Assignments', assignment.__row, {
+    '自訂計薪方式': mode,
+    '自訂人工': pay
+  });
+  return { ok: true, msg: '單堂自訂人工已更新。' };
 }
 
 function formatAssignmentTime_(value) {
@@ -198,7 +313,9 @@ function listSettlements(token, month) {
       empName: String(s['員工姓名'] || ''),
       jobCount: Number(s['工作次數'] || 0),
       totalHours: Number(s['總時數'] || 0),
-      totalPay: Number(s['總薪金'] || 0),
+      regularPay: Number(s['常規課堂人工(元)'] || 0),
+      privateCommission: Number(s['私人班佣金(元)'] || 0),
+      totalPay: Number(s['總薪金(元)'] || s['總薪金'] || 0),
       status: String(s['狀態'] || 'draft')
     };
   });

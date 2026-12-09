@@ -27,19 +27,43 @@
     <!-- 2. 工作項目 -->
     <div id="admin-tab-jobs" class="admin-panel card" style="display:none;">
       <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;">
+        <button id="btn-new-job" class="btn primary small" type="button">新增工作項目</button>
         <button id="btn-refresh-jobs" class="btn small">🔄 重新載入項目</button>
       </div>
+      <form id="admin-job-form" style="display:none;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;margin-bottom:16px;">
+        <input type="hidden" name="jobId">
+        <label>工作名稱
+          <input name="name" type="text" maxlength="100" required style="display:block;width:100%;margin-top:6px;">
+        </label>
+        <label>計薪方式
+          <select name="mode" required style="display:block;width:100%;margin-top:6px;">
+            <option value="per_hour">按小時（時薪 × 工時）</option>
+            <option value="per_job">按次數（每次固定金額）</option>
+          </select>
+        </label>
+        <label>金額（HK$）
+          <input name="pay" type="number" min="0" step="0.01" required style="display:block;width:100%;margin-top:6px;">
+        </label>
+        <div style="display:flex;gap:8px;">
+          <button id="btn-save-job" class="btn primary" type="submit">儲存工作項目</button>
+          <button id="btn-cancel-job-edit" class="btn ghost" type="button">取消</button>
+        </div>
+        <div style="grid-column:1/-1;color:var(--muted);font-size:13px;">按小時會以輸入金額乘以實際工時；按次數則每次工作使用輸入的固定金額。</div>
+      </form>
       <div id="admin-job-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
     </div>
 
     <!-- 3. 工作排班 -->
     <div id="admin-tab-assign" class="admin-panel card" style="display:none;">
-      <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;">
+      <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <label>選擇日期：<input type="date" id="assign-date-input"></label>
         <label>員工：
           <select id="assign-employee-name">
             <option value="">全部員工</option>
           </select>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;">
+          <input type="checkbox" id="assign-unmatched-only"> 只看未來未配對行程
         </label>
         <button id="btn-refresh-assign" class="btn small">🔍 查詢排班</button>
         <button id="btn-sync-assign-calendar" class="btn primary small">🔄 立即同步今日日曆</button>

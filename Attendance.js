@@ -25,15 +25,16 @@ function clockIn(token, jobName, latValue, lngValue, address, assignmentId) {
     }
 
     var isPartTime = String(emp['類型'] || '').toLowerCase() === 'parttime';
-    var requestedJobName = String(jobName || '');
+    var requestedJobName = String(jobName || '').trim();
     var selectedAssignment = null;
+    var punchNote = '';
+    var today = getToday_();
     if (isPartTime) {
-      requestedJobName = '';
       if (assignmentId) {
         var matches = readAll_('Assignments').filter(function (assignment) {
           return String(assignment['指派編號']) === String(assignmentId) &&
             String(assignment['員工編號']) === String(emp['員工編號']) &&
-            fmtDate_(assignment['日期']) === getToday_() &&
+            fmtDate_(assignment['日期']) === today &&
             String(assignment['狀態'] || 'active') === 'active';
         });
         if (matches.length !== 1 || !String(matches[0]['工作名稱'] || '').trim()) {
@@ -41,15 +42,50 @@ function clockIn(token, jobName, latValue, lngValue, address, assignmentId) {
         }
         selectedAssignment = matches[0];
         requestedJobName = String(selectedAssignment['工作名稱'] || '').trim();
+      } else if (requestedJobName) {
+        punchNote = '臨時頂更';
+      } else {
+        var completedToday = getCompletedAssignmentIdsForDate_(emp['員工編號'], today, punches);
+        var pendingToday = readAll_('Assignments').filter(function (assignment) {
+          var aid = String(assignment['指派編號'] || '').trim();
+          return aid &&
+            !completedToday[aid] &&
+            String(assignment['員工編號']) === String(emp['員工編號']) &&
+            fmtDate_(assignment['日期']) === today &&
+            String(assignment['狀態'] || 'active') === 'active' &&
+            String(assignment['工作名稱'] || '').trim() !== '';
+        });
+        if (pendingToday.length === 1) {
+          requestedJobName = String(pendingToday[0]['工作名稱'] || '').trim();
+          punchNote = '每日排班自動分段';
+        } else if (pendingToday.length > 1) {
+          requestedJobName = '每日排班打卡（預計 ' + pendingToday.length + ' 堂）';
+          punchNote = '每日排班自動分段';
+        }
       }
     }
 
     var job = null;
-    if (requestedJobName) {
+    if (requestedJobName && punchNote !== '每日排班自動分段') {
       var jobs = readAll_('Jobs').filter(function (j) { return j['狀態'] === 'active'; });
       job = jobs.filter(function (j) {
         return String(j['名稱'] || j['工作名稱'] || '') === requestedJobName;
       })[0] || null;
+    }
+
+    var defaultJobId = String(emp['預設工作編號'] || '').trim();
+    var assignmentJobId = String(selectedAssignment && selectedAssignment['工作編號'] || '').trim();
+    var attendanceJobId = assignmentJobId || String(job && job['工作編號'] || '') ||
+      (punchNote === '每日排班自動分段' ? '' : defaultJobId);
+    if (!assignmentJobId && !job && defaultJobId && !requestedJobName && punchNote !== '每日排班自動分段') {
+      job = findRow_('Jobs', '工作編號', defaultJobId);
+      if (!job || String(job['狀態'] || 'active') !== 'active') {
+        throw new Error('你的預設工作編號無效或已停用，請聯絡管理員更新員工資料。');
+      }
+      requestedJobName = String(job['名稱'] || job['工作名稱'] || '').trim();
+      if (!requestedJobName) {
+        throw new Error('你的預設工作項目沒有名稱，請聯絡管理員檢查 Jobs 工作表。');
+      }
     }
 
     var now = new Date();
@@ -61,27 +97,169 @@ function clockIn(token, jobName, latValue, lngValue, address, assignmentId) {
       '員工編號': emp['員工編號'],
       '員工姓名': emp['姓名'],
       '打卡類型': '入',
-      '工作編號': job ? job['工作編號'] : '',
+      '工作編號': attendanceJobId,
       '工作名稱': isPartTime
-        ? requestedJobName
+        ? (requestedJobName || '（未指定排班）')
         : (job ? String(job['名稱'] || job['工作名稱'] || '') : '（全職 / 無指定）'),
       '經度': longitude || '',
       '緯度': latitude || '',
       '地址': address || '',
       '時長(小時)': '',
       '人工(元)': '',
-      '備註': ''
+      '備註': punchNote,
+      '指派編號': selectedAssignment ? String(selectedAssignment['指派編號'] || '') : ''
     };
     appendRow_('Attendance', rec);
 
     var gpsMsg = (latitude && longitude) ? '（已記錄 GPS 定位）' : '（無 GPS 定位）';
-    return { ok: true, msg: '上班打卡成功 ' + gpsMsg, time: time };
+    return { ok: true, msg: '上班打卡成功 ' + gpsMsg, time: time, note: punchNote };
   } finally {
     lock.releaseLock();
   }
 }
 
-function clockOut(token, latValue, lngValue, address) {
+function parseShiftDateTimeMs_(dateStr, timeValue) {
+  var hhmm = formatAssignmentTime_(timeValue);
+  var m = String(hhmm || '').match(/^(\d{2}):(\d{2})$/);
+  if (!dateStr || !m) return NaN;
+  var d = new Date(dateStr + 'T' + m[1] + ':' + m[2] + ':00');
+  return isNaN(d.getTime()) ? NaN : d.getTime();
+}
+
+function getCompletedAssignmentIdsForDate_(empId, dateStr, punches) {
+  var done = Object.create(null);
+  (punches || []).forEach(function (p) {
+    if (String(p['員工編號'] || '') !== String(empId || '')) return;
+    if (fmtDate_(p['日期']) !== dateStr) return;
+    var aid = String(p['指派編號'] || '').trim();
+    if (!aid) return;
+    if (p['打卡類型'] === '出') {
+      done[aid] = true;
+      return;
+    }
+    var rawH = p['時長(小時)'];
+    if (p['打卡類型'] === '入' && rawH !== '' && rawH !== null && rawH !== undefined) {
+      done[aid] = true;
+    }
+  });
+  return done;
+}
+
+function buildScheduledShiftCandidates_(emp, shiftDate, inTimeMs, outTimeMs, punches, context) {
+  var empId = String(emp['員工編號'] || '').trim();
+  var completedIds = getCompletedAssignmentIdsForDate_(empId, shiftDate, punches);
+  var payrollContext = context || getPayrollContext_();
+  var rows = readAll_('Assignments').filter(function (a) {
+    var aid = String(a['指派編號'] || '').trim();
+    return aid &&
+      !completedIds[aid] &&
+      String(a['員工編號'] || '').trim() === empId &&
+      fmtDate_(a['日期']) === shiftDate &&
+      String(a['狀態'] || 'active') === 'active' &&
+      String(a['工作名稱'] || '').trim() !== '';
+  });
+
+  rows.sort(function (a, b) {
+    return formatAssignmentTime_(a['開始時間']).localeCompare(formatAssignmentTime_(b['開始時間']));
+  });
+
+  return rows.map(function (a) {
+    var aid = String(a['指派編號'] || '').trim();
+    var startStr = formatAssignmentTime_(a['開始時間']);
+    var endStr = formatAssignmentTime_(a['結束時間']);
+    var startMs = parseShiftDateTimeMs_(shiftDate, startStr);
+    var endMs = parseShiftDateTimeMs_(shiftDate, endStr);
+    if (isFinite(startMs) && isFinite(endMs) && endMs < startMs) endMs += 86400000;
+
+    var schedDurationMs = (isFinite(startMs) && isFinite(endMs)) ? Math.max(0, endMs - startMs) : 0;
+    var scheduledHours = Math.round((schedDurationMs / 3600000) * 100) / 100;
+    var overlapMs = (isFinite(startMs) && isFinite(endMs))
+      ? Math.max(0, Math.min(outTimeMs, endMs) - Math.max(inTimeMs, startMs))
+      : 0;
+    var overlapRatio = schedDurationMs > 0 ? (overlapMs / schedDurationMs) : 0;
+
+    var jobId = String(a['工作編號'] || emp['預設工作編號'] || '').trim();
+    var isPrivate = isPrivateCommissionAssignment_(a, jobId);
+    var estimatedPay = isPrivate
+      ? 0
+      : calculatePay_(resolvePayRule_(empId, jobId, a, payrollContext), scheduledHours);
+
+    return {
+      assignment: a,
+      assignId: aid,
+      jobName: String(a['工作名稱'] || '').trim(),
+      jobId: jobId,
+      start: startStr,
+      end: endStr,
+      location: String(a['地點'] || ''),
+      scheduledHours: scheduledHours,
+      estimatedPay: estimatedPay,
+      isPrivate: isPrivate,
+      overlapRatio: Math.round(overlapRatio * 100) / 100,
+      checked: overlapRatio >= 0.5,
+      lateMinutes: isFinite(startMs) && inTimeMs > startMs ? Math.floor((inTimeMs - startMs) / 60000) : 0,
+      earlyLeaveMinutes: isFinite(endMs) && outTimeMs < endMs ? Math.floor((endMs - outTimeMs) / 60000) : 0
+    };
+  });
+}
+
+function previewClockOut(token) {
+  var emp = requireAuth_(token);
+  var punches = readAll_('Attendance');
+  var lastPunch = getLastEmployeePunch_(emp['員工編號'], punches);
+  if (!lastPunch || lastPunch['打卡類型'] !== '入') {
+    throw new Error('目前沒有未完成的上班打卡。');
+  }
+  var now = new Date();
+  var inTime = getPunchDateTime_(lastPunch);
+  var shiftDate = fmtDate_(inTime) || getToday_();
+  var actualHours = Math.max(0, Math.round(((now.getTime() - inTime.getTime()) / 3600000) * 100) / 100);
+  var tz = Session.getScriptTimeZone();
+  var inTimeStr = Utilities.formatDate(inTime, tz, 'yyyy-MM-dd HH:mm');
+  var nowTimeStr = Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm');
+
+  if (String(lastPunch['指派編號'] || '').trim() || String(lastPunch['備註'] || '') === '臨時頂更') {
+    return {
+      ok: true,
+      mode: 'single',
+      inTime: inTimeStr,
+      nowTime: nowTimeStr,
+      actualHours: actualHours,
+      singleJobName: String(lastPunch['工作名稱'] || ''),
+      shifts: []
+    };
+  }
+
+  var candidates = buildScheduledShiftCandidates_(
+    emp, shiftDate, inTime.getTime(), now.getTime(), punches, getPayrollContext_()
+  );
+  return {
+    ok: true,
+    mode: candidates.length ? 'scheduled' : 'adhoc',
+    inTime: inTimeStr,
+    nowTime: nowTimeStr,
+    actualHours: actualHours,
+    singleJobName: String(lastPunch['工作名稱'] || ''),
+    shifts: candidates.map(function (c) {
+      return {
+        assignId: c.assignId,
+        jobName: c.jobName,
+        start: c.start,
+        end: c.end,
+        location: c.location,
+        scheduledHours: c.scheduledHours,
+        estimatedPay: c.estimatedPay,
+        isPrivate: c.isPrivate,
+        overlapRatio: c.overlapRatio,
+        checked: c.checked,
+        lateMinutes: c.lateMinutes,
+        earlyLeaveMinutes: c.earlyLeaveMinutes
+      };
+    })
+  };
+}
+
+function clockOut(token, latValue, lngValue, address, selectedAssignmentIds) {
   var emp = requireAuth_(token);
   if (latValue === '' || latValue === null || latValue === undefined ||
       lngValue === '' || lngValue === null || lngValue === undefined) {
@@ -106,8 +284,91 @@ function clockOut(token, latValue, lngValue, address) {
 
     var now = new Date();
     var time = getNowStr_();
+    var inTime = getPunchDateTime_(lastPunch);
+    var hours = Math.max(0, Math.round(((now.getTime() - inTime.getTime()) / 3600000) * 100) / 100);
+    var punchIds = punches.map(function (r) { return r['記錄編號']; });
+    var explicitAssignId = String(lastPunch['指派編號'] || '').trim();
+    var isAdhoc = String(lastPunch['備註'] || '') === '臨時頂更';
+
+    if (!explicitAssignId && !isAdhoc) {
+      var shiftDate = fmtDate_(inTime) || getToday_();
+      var candidates = buildScheduledShiftCandidates_(
+        emp, shiftDate, inTime.getTime(), now.getTime(), punches, getPayrollContext_()
+      );
+      var chosen;
+      if (Array.isArray(selectedAssignmentIds)) {
+        var selectedMap = Object.create(null);
+        selectedAssignmentIds.forEach(function (id) { selectedMap[String(id || '').trim()] = true; });
+        chosen = candidates.filter(function (c) { return !!selectedMap[c.assignId]; });
+      } else {
+        chosen = candidates.filter(function (c) { return c.checked; });
+      }
+
+      if (chosen.length > 0) {
+        var totalHours = 0;
+        var totalPay = 0;
+        var privateCount = 0;
+        chosen.forEach(function (shift, index) {
+          var notes = ['排班 ' + shift.start + '-' + shift.end];
+          if (shift.isPrivate) {
+            notes.push('私人班(套票出佣)');
+            privateCount++;
+          }
+          if (index === 0 && shift.lateMinutes >= 5) notes.push('遲到約' + shift.lateMinutes + '分鐘');
+          if (index === chosen.length - 1 && shift.earlyLeaveMinutes >= 5) notes.push('早退約' + shift.earlyLeaveMinutes + '分鐘');
+
+          var newId = genId_('P', punchIds);
+          punchIds.push(newId);
+          appendRow_('Attendance', {
+            '記錄編號': newId,
+            '時間': time,
+            '日期': fmtDate_(now),
+            '員工編號': emp['員工編號'],
+            '員工姓名': emp['姓名'],
+            '打卡類型': '出',
+            '工作編號': shift.jobId,
+            '工作名稱': shift.jobName,
+            '經度': lng, '緯度': lat, '地址': address || '',
+            '時長(小時)': shift.scheduledHours,
+            '人工(元)': shift.estimatedPay,
+            '備註': notes.join(' · '),
+            '指派編號': shift.assignId
+          });
+          totalHours += shift.scheduledHours;
+          totalPay += shift.estimatedPay;
+        });
+
+        totalHours = Math.round(totalHours * 100) / 100;
+        totalPay = Math.round(totalPay * 100) / 100;
+        return {
+          ok: true,
+          msg: '下班打卡成功！已自動結算 ' + chosen.length + ' 堂（合共 ' + totalHours + ' 小時，常規人工 $' + totalPay +
+            (privateCount ? '；另含 ' + privateCount + ' 堂私人班套票出佣' : '') + '）',
+          hours: totalHours,
+          pay: totalPay,
+          shiftCount: chosen.length,
+          privateCount: privateCount,
+          time: time,
+          hasGps: true
+        };
+      }
+    }
+
+    var context = getPayrollContext_();
+    var assignment = explicitAssignId
+      ? selectMatchingAssignment_(context.assignmentById[explicitAssignId] || [], emp['員工編號'])
+      : null;
+    var pay = isPrivateCommissionAssignment_(assignment, lastPunch['工作編號'])
+      ? 0
+      : calculatePay_(resolvePayRule_(
+        emp['員工編號'],
+        lastPunch['工作編號'],
+        explicitAssignId,
+        context
+      ), hours);
+
     appendRow_('Attendance', {
-      '記錄編號': genId_('P', punches.map(function (r) { return r['記錄編號']; })),
+      '記錄編號': genId_('P', punchIds),
       '時間': time,
       '日期': fmtDate_(now),
       '員工編號': emp['員工編號'],
@@ -116,20 +377,10 @@ function clockOut(token, latValue, lngValue, address) {
       '工作編號': lastPunch['工作編號'] || '',
       '工作名稱': lastPunch['工作名稱'] || '（無配對）',
       '經度': lng, '緯度': lat, '地址': address || '',
-      '時長(小時)': '', '人工(元)': '', '備註': ''
+      '時長(小時)': hours, '人工(元)': pay, '備註': isAdhoc ? '臨時頂更' : '',
+      '指派編號': explicitAssignId
     });
 
-    var inTime = getPunchDateTime_(lastPunch);
-    var hours = Math.max(0, (now.getTime() - inTime.getTime()) / 3600000);
-    hours = Math.round(hours * 100) / 100;
-    var pay = 0;
-    var job = lastPunch['工作編號'] ? findRow_('Jobs', '工作編號', lastPunch['工作編號']) : null;
-    if (job && job['狀態'] === 'active') {
-      pay = (job['計薪方式'] === 'per_hour') ? (Number(job['人工']) || 0) * hours : (Number(job['人工']) || 0);
-      pay = Math.round(pay * 100) / 100;
-    }
-
-    updateRow_('Attendance', lastPunch.__row, { '時長(小時)': hours, '人工(元)': pay });
     return { ok: true, msg: '下班打卡成功！工作時數：' + hours + ' 小時', hours: hours, pay: pay, time: time, hasGps: true };
   } finally {
     lock.releaseLock();
@@ -213,6 +464,7 @@ function getThreeMonthEmployeeHistory_(emp) {
   futureEndDate.setMonth(futureEndDate.getMonth() + 3);
   var futureEnd = fmtDate_(futureEndDate);
 
+  var payrollContext = getPayrollContext_();
   var allAssignments = readAll_('Assignments')
     .filter(function (a) {
       var date = fmtDate_(a['日期']);
@@ -220,11 +472,32 @@ function getThreeMonthEmployeeHistory_(emp) {
         String(a['狀態'] || 'active') === 'active';
     })
     .map(function (a) {
+      var jobId = String(a['工作編號'] || emp['預設工作編號'] || '');
+      var pay = getAssignmentPayByJobId_(
+        jobId,
+        a['開始時間'],
+        a['結束時間'],
+        emp['員工編號'],
+        a,
+        payrollContext
+      );
+      if (isPrivateCommissionAssignment_(a, jobId)) {
+        pay = { payMode: '', payRate: 0, estimatedPay: 0, paySource: 'private_commission' };
+      }
+      var parsedCustomPay = parseJobPay_(a['自訂人工']);
       return {
         date: fmtDate_(a['日期']),
         job: String(a['工作名稱'] || ''),
+        jobId: jobId,
+        assignmentId: String(a['指派編號'] || ''),
         start: formatAssignmentTime_(a['開始時間']),
         end: formatAssignmentTime_(a['結束時間']),
+        payMode: pay.payMode,
+        payRate: pay.payRate,
+        estimatedPay: pay.estimatedPay,
+        paySource: pay.paySource,
+        customPayMode: String(a['自訂計薪方式'] || ''),
+        customPay: isFinite(parsedCustomPay) ? parsedCustomPay : '',
         location: String(a['地點'] || ''),
         note: String(a['備註'] || '')
       };
@@ -298,6 +571,9 @@ function getEmployeeHistory(token) {
 function getTodayWork(token) {
   var emp = requireAuth_(token);
   var today = getToday_();
+  var punches = readAll_('Attendance');
+  var completedIds = getCompletedAssignmentIdsForDate_(emp['員工編號'], today, punches);
+  var context = getPayrollContext_();
   return readAll_('Assignments')
     .filter(function (a) {
       return String(a['員工編號']) === String(emp['員工編號']) &&
@@ -310,12 +586,33 @@ function getTodayWork(token) {
       return formatAssignmentTime_(a['開始時間']).localeCompare(formatAssignmentTime_(b['開始時間']));
     })
     .map(function (a) {
+      var assignId = String(a['指派編號'] || '').trim();
+      var jobId = String(a['工作編號'] || emp['預設工作編號'] || '');
+      var isPrivate = isPrivateCommissionAssignment_(a, jobId);
+      var pay = getAssignmentPayByJobId_(
+        jobId,
+        a['開始時間'],
+        a['結束時間'],
+        emp['員工編號'],
+        a,
+        context
+      );
+      if (isPrivate) {
+        pay = { payMode: '', payRate: 0, estimatedPay: 0, paySource: 'private_commission' };
+      }
       return {
-        assignmentId: String(a['指派編號'] || ''),
+        assignmentId: assignId,
         date: fmtDate_(a['日期']),
         job: String(a['工作名稱'] || ''),
+        jobId: jobId,
         start: formatAssignmentTime_(a['開始時間']),
         end: formatAssignmentTime_(a['結束時間']),
+        payMode: pay.payMode,
+        payRate: pay.payRate,
+        estimatedPay: pay.estimatedPay,
+        paySource: pay.paySource,
+        isPrivate: isPrivate,
+        completed: !!completedIds[assignId],
         location: String(a['地點'] || ''),
         note: String(a['備註'] || '')
       };
@@ -325,14 +622,21 @@ function getTodayWork(token) {
 function getMySalary(token, month) {
   var emp = requireAuth_(token);
   month = month || getMonth_(getToday_());
-  var rows = getMyPunches(token, month);
-  var totalHours = 0, totalPay = 0, jobCount = 0;
+  var allPunches = readAll_('Attendance');
+  var metricsByRow = buildOutPunchMetricsMap_(allPunches);
+  var totalHours = 0, regularPay = 0, jobCount = 0;
 
-  rows.forEach(function (p) {
-    if (p.type === '出') {
-      totalHours += Number(p.hours) || 0;
-      totalPay += Number(p.pay) || 0;
-      if (Number(p.hours) > 0) jobCount++;
+  allPunches.forEach(function (p) {
+    if (String(p['員工編號']) === String(emp['員工編號']) &&
+        getMonth_(p['日期']) === month &&
+        p['打卡類型'] === '出') {
+      var m = metricsByRow[p.__row] || {
+        hours: Number(p['時長(小時)']) || 0,
+        pay: Number(p['人工(元)']) || 0
+      };
+      totalHours += m.hours;
+      regularPay += m.pay;
+      if (m.hours > 0) jobCount++;
     }
   });
 
@@ -343,10 +647,13 @@ function getMySalary(token, month) {
   return {
     ok: true, month: month, type: emp['類型'],
     totalHours: Math.round(totalHours * 100) / 100,
-    totalPay: Math.round(totalPay * 100) / 100,
+    regularPay: Math.round(regularPay * 100) / 100,
+    privateCommission: settled.length ? Number(settled[0]['私人班佣金(元)'] || 0) : 0,
+    totalPay: Math.round((regularPay +
+      (settled.length ? Number(settled[0]['私人班佣金(元)'] || 0) : 0)) * 100) / 100,
     jobCount: jobCount,
     settled: settled.length > 0,
-    settledAmount: settled.length ? Number(settled[0]['總薪金(元)']) : 0,
+    settledAmount: settled.length ? Number(settled[0]['總薪金(元)'] || settled[0]['總薪金'] || 0) : 0,
     settledStatus: settled.length ? settled[0]['狀態'] : ''
   };
 }
@@ -356,6 +663,13 @@ function listActiveJobs(token) {
   return readAll_('Jobs')
     .filter(function (j) { return j['狀態'] === 'active'; })
     .map(function (j) {
-      return { jobId: j['工作編號'], name: j['名稱'], mode: j['計薪方式'], pay: Number(j['人工']) || 0 };
+      var rawPay = (j['人工'] !== undefined && j['人工'] !== '') ? j['人工'] : j['單價/人工'];
+      var parsedPay = parseJobPay_(rawPay);
+      return {
+        jobId: String(j['工作編號'] || ''),
+        name: String(j['名稱'] || j['工作名稱'] || ''),
+        mode: normalizePayMode_(j['計薪方式'] || 'per_hour'),
+        pay: isFinite(parsedPay) ? parsedPay : 0
+      };
     });
 }

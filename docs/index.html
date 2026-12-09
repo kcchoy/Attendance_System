@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="password-setup-token" content="">
+  <meta name="theme-color" content="#10141b">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <title>員工打卡系統</title>
   <style>
 :root{
@@ -138,13 +141,16 @@ tbody tr:last-child td{border-bottom:0}
             <button id="btn-clock-in" class="btn primary big" style="display:none;">上班打卡</button>
             <button id="btn-clock-out" class="btn primary big" style="display:none;">下班打卡</button>
           </div>
+          <div style="margin-top:10px;">
+            <button id="btn-adhoc-clock-in" class="btn ghost small" style="display:none;" type="button">臨時頂更 / 非日曆工作打卡</button>
+          </div>
         </div>
 
         <dialog id="clock-in-job-dialog" class="job-select-dialog" aria-labelledby="clock-in-job-title">
           <form id="clock-in-job-form">
-            <h2 id="clock-in-job-title">選擇今日工作</h2>
+            <h2 id="clock-in-job-title">選擇臨時頂更工作項目</h2>
             <label for="clock-in-assignment">工作項目</label>
-            <select id="clock-in-assignment" required></select>
+            <select id="clock-in-assignment"></select>
             <p id="clock-in-job-help" class="job-select-help"></p>
             <div class="job-select-actions">
               <button type="button" id="cancel-clock-in-job" class="btn ghost">取消</button>
@@ -153,9 +159,31 @@ tbody tr:last-child td{border-bottom:0}
           </form>
         </dialog>
 
+        <dialog id="clock-out-confirm-dialog" class="job-select-dialog" aria-labelledby="clock-out-confirm-title">
+          <form id="clock-out-confirm-form">
+            <h2 id="clock-out-confirm-title">確認今日已完成課堂</h2>
+            <p id="clock-out-summary" class="job-select-help" style="margin:0 0 10px;"></p>
+            <div id="clock-out-shift-list" style="display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto;"></div>
+            <p id="clock-out-total" style="margin:12px 0 0;font-weight:600;color:var(--primary);"></p>
+            <div class="job-select-actions">
+              <button type="button" id="cancel-clock-out-confirm" class="btn ghost">取消</button>
+              <button type="submit" id="submit-clock-out-confirm" class="btn primary">確認下班並結算</button>
+            </div>
+          </form>
+        </dialog>
+
         <div class="card">
           <h2>今日工作安排</h2>
           <div id="today-work-list"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
+        </div>
+
+        <div class="card">
+          <div class="toolbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <h2 style="margin:0;flex:1;">本月薪金預覽</h2>
+            <label>月份：<input type="month" id="my-salary-month-input"></label>
+            <button id="btn-refresh-my-salary" class="btn small">更新</button>
+          </div>
+          <div id="my-salary-display"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
         </div>
 
         <div class="card">
@@ -192,6 +220,7 @@ tbody tr:last-child td{border-bottom:0}
       <main class="container">
         <div class="tabs">
           <button class="tab admin-tab" data-tab="employees">員工管理</button>
+          <button class="tab admin-tab" data-tab="employee-rates">員工專屬人工</button>
           <button class="tab admin-tab" data-tab="jobs">工作項目</button>
           <button class="tab admin-tab" data-tab="assign">工作排班</button>
           <button class="tab admin-tab active" data-tab="punches">打卡紀錄</button>
@@ -201,27 +230,80 @@ tbody tr:last-child td{border-bottom:0}
         <!-- 1. 員工管理 -->
         <div id="admin-tab-employees" class="admin-panel card" style="display:none;">
           <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;">
+            <button id="btn-new-employee" class="btn primary small" type="button">新增員工</button>
             <button id="btn-refresh-employees" class="btn small">🔄 重新載入員工</button>
           </div>
+          <form id="admin-employee-form" style="display:none;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;margin-bottom:16px;">
+            <input type="hidden" name="empId">
+            <label>姓名<input name="name" required style="display:block;width:100%;margin-top:6px;"></label>
+            <label>登入電郵<input name="email" type="email" required style="display:block;width:100%;margin-top:6px;"></label>
+            <label>電話<input name="phone" style="display:block;width:100%;margin-top:6px;"></label>
+            <label>角色<select name="role" style="display:block;width:100%;margin-top:6px;"><option value="user">員工</option><option value="admin">管理員</option></select></label>
+            <label>類型<select name="type" style="display:block;width:100%;margin-top:6px;"><option value="fulltime">全職</option><option value="parttime">兼職</option></select></label>
+            <label>狀態<select name="status" style="display:block;width:100%;margin-top:6px;"><option value="active">在職</option><option value="inactive">停用</option></select></label>
+            <label>預設工作編號<select name="defaultJobId" style="display:block;width:100%;margin-top:6px;"></select></label>
+            <label>基本計薪方式<select name="basePayMode" style="display:block;width:100%;margin-top:6px;"><option value="">未設定</option><option value="per_hour">按小時</option><option value="per_job">按次</option></select></label>
+            <label>基本人工（HK$）<input name="basePay" type="number" min="0" step="0.01" style="display:block;width:100%;margin-top:6px;"></label>
+            <label style="grid-column:1/-1;">備註<textarea name="note" style="display:block;width:100%;margin-top:6px;"></textarea></label>
+            <div style="display:flex;gap:8px;"><button id="btn-save-employee" class="btn primary" type="submit">儲存員工</button><button id="btn-cancel-employee-edit" class="btn ghost" type="button">取消</button></div>
+          </form>
           <div id="admin-employee-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
+        </div>
+
+        <div id="admin-tab-employee-rates" class="admin-panel card" style="display:none;">
+          <form id="admin-employee-rate-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;margin-bottom:16px;">
+            <input type="hidden" name="rateId">
+            <label>員工<select name="empId" required style="display:block;width:100%;margin-top:6px;"></select></label>
+            <label>工作項目<select name="jobId" required style="display:block;width:100%;margin-top:6px;"></select></label>
+            <label>計薪方式<select name="mode" required style="display:block;width:100%;margin-top:6px;"><option value="per_hour">按小時</option><option value="per_job">按次</option></select></label>
+            <label>自訂人工（HK$）<input name="pay" type="number" min="0" step="0.01" required style="display:block;width:100%;margin-top:6px;"></label>
+            <label>備註<input name="note" style="display:block;width:100%;margin-top:6px;"></label>
+            <div style="display:flex;gap:8px;"><button class="btn primary" type="submit">儲存專屬人工</button><button id="btn-cancel-rate-edit" class="btn ghost" type="button">清除表單</button></div>
+          </form>
+          <div id="admin-employee-rate-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
         </div>
 
         <!-- 2. 工作項目 -->
         <div id="admin-tab-jobs" class="admin-panel card" style="display:none;">
           <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;">
+            <button id="btn-new-job" class="btn primary small" type="button">新增工作項目</button>
             <button id="btn-refresh-jobs" class="btn small">🔄 重新載入項目</button>
           </div>
+          <form id="admin-job-form" style="display:none;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;margin-bottom:16px;">
+            <input type="hidden" name="jobId">
+            <label>工作名稱
+              <input name="name" type="text" maxlength="100" required style="display:block;width:100%;margin-top:6px;">
+            </label>
+            <label>計薪方式
+              <select name="mode" required style="display:block;width:100%;margin-top:6px;">
+                <option value="per_hour">按小時（時薪 × 工時）</option>
+                <option value="per_job">按次數（每次固定金額）</option>
+                <option value="follow_emp">跟隨員工基本人工</option>
+              </select>
+            </label>
+            <label>金額（HK$）
+              <input name="pay" type="number" min="0" step="0.01" style="display:block;width:100%;margin-top:6px;">
+            </label>
+            <div style="display:flex;gap:8px;">
+              <button id="btn-save-job" class="btn primary" type="submit">儲存工作項目</button>
+              <button id="btn-cancel-job-edit" class="btn ghost" type="button">取消</button>
+            </div>
+            <div style="grid-column:1/-1;color:var(--muted);font-size:13px;">按小時以實際工時計算；按次使用固定金額；跟隨員工基本人工時不需輸入金額。</div>
+          </form>
           <div id="admin-job-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
         </div>
 
         <!-- 3. 工作排班 -->
         <div id="admin-tab-assign" class="admin-panel card" style="display:none;">
-          <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;">
+          <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
             <label>選擇日期：<input type="date" id="assign-date-input"></label>
             <label>員工：
               <select id="assign-employee-name">
                 <option value="">全部員工</option>
               </select>
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;">
+              <input type="checkbox" id="assign-unmatched-only"> 只看未來未配對行程
             </label>
             <button id="btn-refresh-assign" class="btn small">🔍 查詢排班</button>
             <button id="btn-sync-assign-calendar" class="btn primary small">🔄 立即同步今日日曆</button>
@@ -233,6 +315,7 @@ tbody tr:last-child td{border-bottom:0}
         <div id="admin-tab-punches" class="admin-panel card">
           <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;">
             <label>員工姓名：<input type="search" id="punch-employee-name" placeholder="輸入姓名查詢"></label>
+            <label>月份：<input type="month" id="punch-month-input"></label>
             <button id="btn-refresh-punches" class="btn small">🔍 查詢打卡紀錄</button>
           </div>
           <div id="admin-punch-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">請點擊查詢</div></div>
@@ -250,6 +333,18 @@ tbody tr:last-child td{border-bottom:0}
       </main>
     </div>
   </div>
+
+  <dialog id="assignment-pay-dialog" class="job-select-dialog">
+    <form id="assignment-pay-form">
+      <h2>修改單堂人工</h2>
+      <input type="hidden" name="assignmentId">
+      <label>計薪方式</label>
+      <select name="mode" required style="display:block;width:100%;margin-top:6px;"><option value="per_hour">按小時</option><option value="per_job">按次</option></select>
+      <label style="margin-top:12px;">自訂人工（留空即清除單堂自訂）</label>
+      <input name="pay" type="number" min="0" step="0.01" style="display:block;width:100%;margin-top:6px;">
+      <div class="job-select-actions"><button type="button" id="cancel-assignment-pay" class="btn ghost">取消</button><button type="submit" class="btn primary">儲存</button></div>
+    </form>
+  </dialog>
 
   <script src="./config.js"></script>
   <script src="./app.js"></script>

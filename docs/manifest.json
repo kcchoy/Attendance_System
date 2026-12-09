@@ -1,0 +1,19 @@
+{
+  "name": "Roller Academy 員工打卡及計薪系統",
+  "short_name": "Roller 打卡",
+  "description": "Roller Academy 員工打卡、排班及薪金預覽",
+  "lang": "zh-Hant-HK",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#10141b",
+  "theme_color": "#10141b",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

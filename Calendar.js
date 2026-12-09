@@ -3,9 +3,9 @@
  */
 
 var TARGET_CALENDARS = [
-  { name: '團體班/機構學校班', id: 'osvanpomagclfusmg2trjdo520@group.calendar.google.com' },
-  { name: '私人班MegaBox', id: 'ka0n53n6791kphaq0vm0d88t54@group.calendar.google.com' },
-  { name: '體驗班MegaBox', id: 'no8milmhsbgp1qfpko6hbkc8gs@group.calendar.google.com' }
+  { name: '團體班/機構學校班', id: 'osvanpomagclfusmg2trjdo520@group.calendar.google.com', jobName: '', autoCreateJob: false },
+  { name: '私人班MegaBox', id: 'ka0n53n6791kphaq0vm0d88t54@group.calendar.google.com', jobName: '私人班MegaBox', autoCreateJob: true, privateCommission: true },
+  { name: '體驗班MegaBox', id: 'no8milmhsbgp1qfpko6hbkc8gs@group.calendar.google.com', jobName: '體驗班MegaBox', autoCreateJob: true, privateCommission: false }
 ];
 
 var EMPLOYEE_ALIAS_SPREADSHEET_ID = '1Z856hWjJW9A7mfbxNxnqQlj5Anx1_Pf11MD-GnrH-lA';
@@ -16,6 +16,15 @@ var CALENDAR_HISTORY_BATCH_DAYS = 7;
 var CALENDAR_INITIAL_IMPORT_STATE_KEY = 'CALENDAR_INITIAL_IMPORT_STATE';
 var CALENDAR_INITIAL_IMPORT_BATCH_DAYS = 7;
 var CALENDAR_AUTO_SYNC_INTERVAL_KEY = 'CALENDAR_AUTO_SYNC_INTERVAL';
+var CALENDAR_IGNORE_KEYWORDS_ = ['放假', '休假', '營業時間', '請假', '覆診', '會議'];
+
+function shouldIgnoreCalendarTitle_(title) {
+  var text = String(title || '').trim();
+  if (!text) return false;
+  return CALENDAR_IGNORE_KEYWORDS_.some(function (kw) {
+    return text.indexOf(kw) !== -1;
+  });
+}
 
 /**
  * 將日曆行程匯入 Assignments。
@@ -34,14 +43,32 @@ function setupCalendarAutoSync() {
   return ensureCalendarAutoSyncTrigger_();
 }
 
+function acquireCalendarSyncLock_(timeoutMs) {
+  // Use document lock (or no-op if unbound) so slow calendar syncs never block Attendance clock-in/out script locks.
+  var lock = typeof LockService !== 'undefined' && typeof LockService.getDocumentLock === 'function'
+    ? LockService.getDocumentLock()
+    : null;
+  if (!lock) {
+    return {
+      acquired: true,
+      releaseLock: function () {}
+    };
+  }
+  return {
+    acquired: lock.tryLock(timeoutMs),
+    releaseLock: function () { lock.releaseLock(); }
+  };
+}
+
 function syncCalendarToAssignments_(targetDateStr, calendarNameOrId, endDateStr) {
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) throw new Error('日曆同步正在執行中，請稍後再試。');
+  var lock = acquireCalendarSyncLock_(30000);
+  if (!lock.acquired) throw new Error('日曆同步正在執行中，請稍後再試。');
 
   try {
     ensureSheetDateFormatNormalized_();
     var window = getCalendarSyncWindow_(targetDateStr, endDateStr);
     var calendars = getTargetCalendars_(calendarNameOrId);
+    var calendarJobIds = ensureCalendarPayrollJobs_(calendars);
     var assignments = readAll_('Assignments');
     var employees = readAll_('Employees');
     var aliases = readCalendarEmployeeAliases_();
@@ -56,6 +83,7 @@ function syncCalendarToAssignments_(targetDateStr, calendarNameOrId, endDateStr)
     var unchangedCount = 0;
     var cancelledCount = 0;
     var unmatchedCount = 0;
+    var ignoredCount = 0;
 
     assignments.forEach(function (row) {
       var eventId = getAssignmentEventId_(row);
@@ -77,12 +105,25 @@ function syncCalendarToAssignments_(targetDateStr, calendarNameOrId, endDateStr)
         if (!eventId) throw new Error('日曆行程缺少 Event ID，無法建立排班。');
         var startTime = event.getStartTime();
         var eventKey = getCalendarEventKey_(calendarId, eventId, startTime);
+        var title = String(event.getTitle() || '').trim();
+        var description = String(event.getDescription() || '');
+
+        if (shouldIgnoreCalendarTitle_(title)) {
+          ignoredCount++;
+          var ignoredExisting = eventRows[eventKey];
+          if (ignoredExisting && String(ignoredExisting['狀態'] || '') !== 'cancelled') {
+            updateRow_('Assignments', ignoredExisting.__row, { '狀態': 'cancelled', '工作名稱': title });
+            ignoredExisting['狀態'] = 'cancelled';
+            cancelledCount++;
+          }
+          return;
+        }
+
         seenEventKeys[eventKey] = true;
         seenEventIds[eventId] = true;
 
-        var title = String(event.getTitle() || '').trim();
-        var description = String(event.getDescription() || '');
         var matchedEmployee = findCalendarEmployee_(title + ' ' + description, employees, aliases);
+        var calendarJobId = calendarJobIds[calendarId] || '';
         var patch = {
           '工作名稱': title,
           '日期': fmtDate_(startTime),
@@ -90,7 +131,8 @@ function syncCalendarToAssignments_(targetDateStr, calendarNameOrId, endDateStr)
           '結束時間': Utilities.formatDate(event.getEndTime(), Session.getScriptTimeZone(), 'HH:mm'),
           '地點': event.getLocation() || '',
           '備註': description,
-          '日曆EventID': eventKey
+          '日曆EventID': eventKey,
+          '工作編號': calendarJobId
         };
         var existingRow = eventRows[eventKey];
         if (!existingRow) {
@@ -126,7 +168,8 @@ function syncCalendarToAssignments_(targetDateStr, calendarNameOrId, endDateStr)
             '地點': patch['地點'],
             '日曆EventID': eventKey,
             '狀態': 'active',
-            '備註': patch['備註']
+            '備註': patch['備註'],
+            '工作編號': calendarJobId
           };
           appendRow_('Assignments', newAssignment);
           assignmentIds.push(newAssignment['指派編號']);
@@ -166,13 +209,63 @@ function syncCalendarToAssignments_(targetDateStr, calendarNameOrId, endDateStr)
       unchanged: unchangedCount,
       cancelled: cancelledCount,
       unmatched: unmatchedCount,
+      ignored: ignoredCount,
       msg: '日曆同步完成！新增 ' + addedCount + ' 筆、更新 ' + updatedCount +
         ' 筆、無變更 ' + unchangedCount + ' 筆、取消 ' + cancelledCount +
-        ' 筆；有 ' + unmatchedCount + ' 個行程未能唯一配對員工。'
+        ' 筆、忽略非教學 ' + ignoredCount + ' 筆；有 ' + unmatchedCount + ' 個行程未能唯一配對員工。'
     };
   } finally {
     lock.releaseLock();
   }
+}
+
+function ensureCalendarPayrollJobs_(calendars) {
+  var properties = PropertiesService.getScriptProperties();
+  var jobs = readAll_('Jobs');
+  var ids = jobs.map(function (job) { return job['工作編號']; });
+  var result = Object.create(null);
+
+  (calendars || []).forEach(function (calendar) {
+    var calendarId = calendar.getId();
+    var target = TARGET_CALENDARS.filter(function (item) { return item.id === calendarId; })[0];
+    if (!target || !target.autoCreateJob) {
+      result[calendarId] = target ? String(target.jobId || '') : '';
+      return;
+    }
+
+    var savedJobId = String(properties.getProperty('CALENDAR_JOB_ID_' + calendarId) || '').trim();
+    var matchingJob = savedJobId
+      ? jobs.filter(function (job) { return String(job['工作編號']) === savedJobId; })
+      : jobs.filter(function (job) {
+        return String(job['名稱'] || job['工作名稱'] || '').trim() === target.jobName;
+      });
+    if (matchingJob.length > 1) {
+      throw new Error('Jobs 有多筆工作名稱為「' + target.jobName + '」，請先確認並合併重複項目。');
+    }
+
+    var job = matchingJob.length ? matchingJob[0] : null;
+    if (!job) {
+      job = {
+        '工作編號': genId_('J', ids),
+        '名稱': target.jobName,
+        '計薪方式': 'follow_emp',
+        '人工': '',
+        '狀態': 'active',
+        '備註': target.privateCommission
+          ? '私人班套票佣金制；出勤人工為 0。'
+          : '日曆自動建立；按員工基本人工計算。'
+      };
+      appendRow_('Jobs', job);
+      job.__row = getSheet_('Jobs').getLastRow();
+      jobs.push(job);
+      ids.push(job['工作編號']);
+    } else if (String(job['狀態'] || 'active') !== 'active') {
+      throw new Error('日曆對應工作「' + target.jobName + '」已停用，請先啟用 Jobs 項目。');
+    }
+    properties.setProperty('CALENDAR_JOB_ID_' + calendarId, String(job['工作編號']));
+    result[calendarId] = String(job['工作編號']);
+  });
+  return result;
 }
 
 /**
@@ -328,8 +421,8 @@ function deleteCalendarInitialImportTriggers_() {
 
 function backfillCalendarAssignmentEmployees() {
   requireCalendarHistoryOwner_();
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) throw new Error('日曆同步正在執行中，請稍後再試。');
+  var lock = acquireCalendarSyncLock_(30000);
+  if (!lock.acquired) throw new Error('日曆同步正在執行中，請稍後再試。');
 
   try {
     var employees = readAll_('Employees');

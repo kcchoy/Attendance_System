@@ -34,3 +34,4 @@
 - [x] 補全 `Admin.js` 缺失的 `listAssignments`、`listJobs`、`listSettlements` 函式。
 - [ ] 確認 `TARGET_CALENDARS` 三個日曆可存取並測試匯入。
 - [x] 改寫日曆匯入及員工唯一配對邏輯；仍需依實際員工資料設定「陳sir」、「Miss Lam」等別名並測試。
+- 請全程使用香港繁體中文及地道廣東話口語回答所有問題，避免使用簡體字或國語詞彙。
