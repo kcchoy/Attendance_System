@@ -272,6 +272,7 @@ var PRIVATE_PACKAGE_FIRST_DATA_ROW_ = 3;
 var PRIVATE_PACKAGE_SETTLED_HEADER_ = '出糧狀態';
 var PRIVATE_PACKAGE_MONTH_HEADER_ = '結算月份';
 var PRIVATE_PACKAGE_RECORD_IDS_PREFIX_ = '私人班RECORD_ID:';
+var PRIVATE_PACKAGE_MIN_PURCHASE_DATE_ = '2026-12-01';
 
 function listEmployeeRates(token) {
   requireAdmin_(token);
@@ -510,14 +511,37 @@ function ensurePrivatePackageColumns_(sheet) {
 }
 
 function getPrivatePackageColumns_(headers) {
-  var required = ['RECORD_ID', '實收', '己收', '負責教練', '佣'];
+  var required = ['實收', '己收', '負責教練', '佣'];
   var columns = {};
   required.forEach(function (header) {
     var index = headers.indexOf(header);
     if (index < 0) throw new Error('私人班套票表缺少欄位「' + header + '」。');
     columns[header] = index;
   });
+  columns.RECORD_ID = headers.indexOf('RECORD_ID');
+  columns['購買日期'] = headers.indexOf('購買日期');
   return columns;
+}
+
+function normalizePackageDate_(value) {
+  if (!value) return '';
+  if (value instanceof Date && !isNaN(value.getTime())) return fmtDate_(value);
+  var str = String(value).trim();
+  var slashMatch = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (slashMatch) {
+    return slashMatch[1] + '-' + ('0' + slashMatch[2]).slice(-2) + '-' + ('0' + slashMatch[3]).slice(-2);
+  }
+  return fmtDate_(str);
+}
+
+function getPrivatePackageMinPurchaseDate_() {
+  try {
+    if (typeof PropertiesService !== 'undefined') {
+      var prop = PropertiesService.getScriptProperties().getProperty('PRIVATE_PACKAGE_MIN_PURCHASE_DATE');
+      if (prop && /^\d{4}-\d{2}-\d{2}$/.test(String(prop).trim())) return String(prop).trim();
+    }
+  } catch (e) {}
+  return PRIVATE_PACKAGE_MIN_PURCHASE_DATE_;
 }
 
 function readPrivatePackageSettlements_(employees, existingSettlementByEmployeeMonth, month) {
@@ -546,31 +570,51 @@ function readPrivatePackageSettlements_(employees, existingSettlementByEmployeeM
     employeesByName[name].push(employee);
   });
 
+  var minPurchaseDate = getPrivatePackageMinPurchaseDate_();
   var commissionsByEmployee = Object.create(null);
   var idsByEmployee = Object.create(null);
   var pendingMarks = [];
   var skipped = 0;
   var errors = [];
   var recordIdCounts = Object.create(null);
-  values.forEach(function (row) {
-    var recordId = String(row[columns.RECORD_ID] || '').trim();
-    if (recordId) recordIdCounts[recordId] = (recordIdCounts[recordId] || 0) + 1;
-  });
+  if (columns.RECORD_ID >= 0) {
+    values.forEach(function (row) {
+      var explicitId = String(row[columns.RECORD_ID] || '').trim();
+      if (explicitId) recordIdCounts[explicitId] = (recordIdCounts[explicitId] || 0) + 1;
+    });
+  }
   values.forEach(function (row, rowIndex) {
-    var recordId = String(row[columns.RECORD_ID] || '').trim();
-    if (!recordId) return;
-    if (recordIdCounts[recordId] > 1) {
-      skipped++;
-      errors.push(recordId + '（RECORD_ID 重複，未計入佣金）');
-      return;
-    }
+    var sheetRowNumber = PRIVATE_PACKAGE_FIRST_DATA_ROW_ + rowIndex;
     if (String(row[ensured.statusColumn - 1] || '').trim() === '已結算') return;
+
+    if (minPurchaseDate && columns['購買日期'] >= 0) {
+      var purchaseDate = normalizePackageDate_(row[columns['購買日期']]);
+      if (!purchaseDate || purchaseDate < minPurchaseDate) return;
+    }
 
     var received = parseJobPay_(row[columns['實收']]);
     var collected = parseJobPay_(row[columns['己收']]);
     if (!isFinite(received) || received <= 0 || !isFinite(collected) || collected !== received) return;
 
     var coachName = String(row[columns['負責教練']] || '').trim();
+    if (!coachName || coachName === '團體班') return;
+
+    var commission = parseJobPay_(row[columns['佣']]);
+    if (!isFinite(commission) || commission < 0) {
+      skipped++;
+      errors.push((columns.RECORD_ID >= 0 && String(row[columns.RECORD_ID] || '').trim() || ('ROW_' + sheetRowNumber)) + '（佣金不是有效非負數字）');
+      return;
+    }
+    if (commission === 0) return;
+
+    var explicitId = columns.RECORD_ID >= 0 ? String(row[columns.RECORD_ID] || '').trim() : '';
+    if (explicitId && recordIdCounts[explicitId] > 1) {
+      skipped++;
+      errors.push(explicitId + '（RECORD_ID 重複，未計入佣金）');
+      return;
+    }
+    var recordId = explicitId || ('ROW_' + sheetRowNumber);
+
     var matches = employeesByName[coachName] || [];
     if (matches.length !== 1) {
       skipped++;
@@ -579,12 +623,6 @@ function readPrivatePackageSettlements_(employees, existingSettlementByEmployeeM
       return;
     }
     var employeeId = String(matches[0]['員工編號'] || '');
-    var commission = parseJobPay_(row[columns['佣']]);
-    if (!isFinite(commission) || commission < 0) {
-      skipped++;
-      errors.push(recordId + '（佣金不是有效非負數字）');
-      return;
-    }
 
     var existing = existingSettlementByEmployeeMonth[employeeId + '|' + month];
     var settledIds = getSettlementPackageRecordIds_(existing && existing['備註']);
@@ -594,7 +632,7 @@ function readPrivatePackageSettlements_(employees, existingSettlementByEmployeeM
       idsByEmployee[employeeId].push(recordId);
     }
     pendingMarks.push({
-      row: PRIVATE_PACKAGE_FIRST_DATA_ROW_ + rowIndex,
+      row: sheetRowNumber,
       month: month,
       recordId: recordId
     });

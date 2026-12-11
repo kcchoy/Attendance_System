@@ -124,10 +124,10 @@ function listAssignments(token, date, empName, unmatchedOnly) {
   var rows = readAll_('Assignments');
 
   var filtered = rows.filter(function (a) {
+    if (String(a['狀態'] || 'active') === 'cancelled') return false;
     var rowDate = fmtDate_(a['日期']);
     if (onlyUnmatched) {
       if (date ? (rowDate !== date) : (rowDate < today)) return false;
-      if (String(a['狀態'] || 'active') !== 'active') return false;
       if (String(a['員工編號'] || '').trim()) return false;
     } else {
       if (rowDate !== targetDate) return false;
