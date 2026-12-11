@@ -53,6 +53,15 @@
     </div>
 
     <div class="card">
+      <div class="toolbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <h2 style="margin:0;flex:1;">本月薪金預覽</h2>
+        <label>月份：<input type="month" id="my-salary-month-input"></label>
+        <button id="btn-refresh-my-salary" class="btn small">更新</button>
+      </div>
+      <div id="my-salary-display"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
+    </div>
+
+    <div class="card">
       <h2>過去三個月工作安排</h2>
       <div id="employee-past-range" style="color:var(--muted);margin-bottom:10px;"></div>
       <div id="employee-past-weeks"><div style="color:var(--muted);text-align:center;">載入中…</div></div>

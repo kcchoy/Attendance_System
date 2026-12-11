@@ -6,6 +6,8 @@ var CURRENT_PUNCH_CLOCKED_IN = false;
 var CURRENT_PUNCH_TIME = '';
 var ADMIN_JOBS = [];
 var ADMIN_EMPLOYEES = [];
+var ADMIN_EMPLOYEE_RATES = [];
+var ADMIN_ASSIGNMENTS = [];
 var PENDING_CLOCK_OUT_GPS = null;
 var PENDING_CLOCK_OUT_SHIFTS = [];
 
@@ -88,21 +90,24 @@ function showView(viewOverride) {
     initAdminAssignmentDate();
     loadAssignmentEmployees();
     loadAdminPunches();
+    loadAdminSettlements();
     loadPunchStatus();
     try { loadEmployeeHistory(); } catch(e) {}
+    try { loadMySalary(); } catch(e) {}
   } else {
     if (viewEmployee) viewEmployee.style.display = 'block';
     var empLabel = document.getElementById('emp-name-display');
     if (empLabel) empLabel.textContent = AUTH.user ? (AUTH.user.name || '') : '';
     initEmpDefaultMonth();
     loadPunchStatus();
+    loadMySalary();
     try { loadEmployeeHistory(); } catch(e) {}
   }
 }
 
 function initAdminDefaultMonth() {
   var m = getCurMonth();
-  ['settle-month-input'].forEach(function(id) {
+  ['settle-month-input', 'punch-month-input', 'my-salary-month-input'].forEach(function(id) {
     var el = document.getElementById(id);
     if (el && !el.value) el.value = m;
   });
@@ -135,7 +140,7 @@ function loadAssignmentEmployees() {
 
 function initEmpDefaultMonth() {
   var m = getCurMonth();
-  ['my-punch-month-input', 'my-salary-month-input'].forEach(function(id) {
+  ['my-punch-month-input', 'my-salary-month-input', 'punch-month-input'].forEach(function(id) {
     var el = document.getElementById(id);
     if (el && !el.value) el.value = m;
   });
@@ -146,19 +151,93 @@ function loadAdminEmployees() {
   var el = document.getElementById('admin-employee-list');
   if (!el) return;
   el.innerHTML = '<div style="color:var(--muted);text-align:center;">載入中…</div>';
-  callApi('listEmployees', AUTH.token).then(function(res) {
+  Promise.all([
+    callApi('listEmployees', AUTH.token),
+    callApi('listJobs', AUTH.token)
+  ]).then(function(results) {
+    var res = results[0];
+    ADMIN_EMPLOYEES = res || [];
+    ADMIN_JOBS = results[1] || ADMIN_JOBS;
+    populateEmployeeJobOptions();
     if (!res || !res.length) { el.innerHTML = '<div style="text-align:center;">查無員工資料</div>'; return; }
-    var html = '<table><thead><tr><th>員工編號</th><th>姓名</th><th>登入電郵</th><th>角色</th><th>類型</th><th>預設工作編號</th><th>狀態</th><th>密碼設定</th></tr></thead><tbody>';
+    var html = '<table><thead><tr><th>員工編號</th><th>姓名</th><th>登入電郵</th><th>角色</th><th>類型</th><th>預設工作編號</th><th>基本計薪</th><th>狀態</th><th>操作</th></tr></thead><tbody>';
     res.forEach(function(e) {
       var canSend = e.email && e.status === 'active';
       html += '<tr><td>' + escapeHtml(e.empId) + '</td><td>' + escapeHtml(e.name) + '</td><td>' + escapeHtml(e.email) +
         '</td><td>' + escapeHtml(e.role) + '</td><td>' + escapeHtml(e.type) +
         '</td><td>' + escapeHtml(e.defaultJobId || '') +
-        '</td><td>' + escapeHtml(e.status) + '</td><td><button type="button" class="btn small btn-send-password-setup" data-emp-id="' +
+        '</td><td>' + escapeHtml(e.basePayMode ? (e.basePayMode === 'per_hour' ? '時薪 $' : '按次 $') + e.basePay : '-') +
+        '</td><td>' + escapeHtml(e.status) + '</td><td><button type="button" class="btn small btn-edit-employee" data-emp-id="' +
+        escapeHtml(e.empId) + '">編輯</button> <button type="button" class="btn small btn-send-password-setup" data-emp-id="' +
         escapeHtml(e.empId) + '"' + (canSend ? '' : ' disabled') + '>寄送設定連結</button></td></tr>';
     });
     html += '</tbody></table>';
     el.innerHTML = html;
+  });
+}
+
+function populateEmployeeJobOptions() {
+  var select = document.querySelector('#admin-employee-form select[name="defaultJobId"]');
+  if (!select) return;
+  select.innerHTML = '<option value="">不指定</option>' + ADMIN_JOBS
+    .map(function(job) {
+      return '<option value="' + escapeHtml(job.jobId) + '">' +
+        escapeHtml(job.jobId + ' · ' + job.name +
+          (job.status === 'active' ? '' : '（已停用）')) + '</option>';
+    }).join('');
+}
+
+function showEmployeeForm(employee) {
+  var form = document.getElementById('admin-employee-form');
+  if (!form) return;
+  populateEmployeeJobOptions();
+  form.reset();
+  form.elements.namedItem('empId').value = employee ? employee.empId : '';
+  form.elements.namedItem('name').value = employee ? employee.name : '';
+  form.elements.namedItem('email').value = employee ? employee.email : '';
+  form.elements.namedItem('phone').value = employee ? employee.phone : '';
+  form.elements.namedItem('role').value = employee ? employee.role : 'user';
+  form.elements.namedItem('type').value = employee ? employee.type : 'fulltime';
+  form.elements.namedItem('status').value = employee ? employee.status : 'active';
+  form.elements.namedItem('defaultJobId').value = employee ? employee.defaultJobId : '';
+  form.elements.namedItem('basePayMode').value = employee ? employee.basePayMode : '';
+  form.elements.namedItem('basePay').value = employee && employee.basePay !== '' ? employee.basePay : '';
+  form.elements.namedItem('note').value = employee ? employee.note : '';
+  form.style.display = 'grid';
+}
+
+function hideEmployeeForm() {
+  var form = document.getElementById('admin-employee-form');
+  if (!form) return;
+  form.reset();
+  form.style.display = 'none';
+}
+
+function saveAdminEmployee(event) {
+  event.preventDefault();
+  var form = document.getElementById('admin-employee-form');
+  var button = document.getElementById('btn-save-employee');
+  if (!form) return;
+  var data = {
+    empId: form.elements.namedItem('empId').value,
+    name: form.elements.namedItem('name').value.trim(),
+    email: form.elements.namedItem('email').value.trim(),
+    phone: form.elements.namedItem('phone').value.trim(),
+    role: form.elements.namedItem('role').value,
+    type: form.elements.namedItem('type').value,
+    status: form.elements.namedItem('status').value,
+    defaultJobId: form.elements.namedItem('defaultJobId').value,
+    basePayMode: form.elements.namedItem('basePayMode').value,
+    basePay: form.elements.namedItem('basePay').value,
+    note: form.elements.namedItem('note').value.trim()
+  };
+  button.disabled = true;
+  callApi('saveEmployee', AUTH.token, data).then(function(result) {
+    alert(result.msg || '員工資料已儲存。');
+    hideEmployeeForm();
+    loadAdminEmployees();
+  }).finally(function() {
+    button.disabled = false;
   });
 }
 
@@ -210,8 +289,9 @@ function loadAdminJobs() {
     if (!res || !res.length) { el.innerHTML = '<div style="text-align:center;">查無工作項目</div>'; return; }
     var html = '<table><thead><tr><th>項目編號</th><th>名稱</th><th>計薪方式</th><th>人工 (HK$)</th><th>狀態</th><th>操作</th></tr></thead><tbody>';
     ADMIN_JOBS.forEach(function(j, index) {
-      var modeName = j.mode === 'per_hour' ? '按小時' : '按次數';
-      var payDisplay = typeof j.pay === 'number' ? '$' + j.pay : String(j.pay || '-');
+      var modeName = j.mode === 'per_hour' ? '按小時' : (j.mode === 'per_job' ? '按次數' : '跟隨員工');
+      var payDisplay = j.mode === 'follow_emp' ? '員工基本人工' :
+        (typeof j.pay === 'number' ? '$' + j.pay : String(j.pay || '-'));
       html += '<tr><td>' + escapeHtml(j.jobId) + '</td><td>' + escapeHtml(j.name) + '</td><td>' + modeName +
         '</td><td>' + escapeHtml(payDisplay) + '</td><td>' + escapeHtml(j.status) +
         '</td><td><button type="button" class="btn small btn-edit-job" data-job-index="' + index + '">編輯</button></td></tr>';
@@ -226,7 +306,9 @@ function showJobForm(job) {
   if (!form) return;
   form.elements.namedItem('jobId').value = job ? job.jobId : '';
   form.elements.namedItem('name').value = job ? job.name : '';
-  form.elements.namedItem('mode').value = job && job.mode === 'per_hour' ? 'per_hour' : (job ? 'per_job' : 'per_hour');
+  form.elements.namedItem('mode').value = job
+    ? (job.mode === 'per_hour' || job.mode === 'follow_emp' ? job.mode : 'per_job')
+    : 'per_hour';
   form.elements.namedItem('pay').value = (job && typeof job.pay === 'number' && isFinite(job.pay)) ? job.pay : '';
   form.style.display = 'grid';
   form.elements.namedItem('name').focus();
@@ -250,6 +332,7 @@ function saveAdminJob(event) {
     mode: form.elements.namedItem('mode').value,
     pay: form.elements.namedItem('pay').value
   };
+  if (data.mode === 'follow_emp' && !data.pay) data.pay = '0';
   saveButton.disabled = true;
   callApi('saveJob', AUTH.token, data).then(function(res) {
     alert(res.msg || '工作項目已儲存。');
@@ -259,6 +342,98 @@ function saveAdminJob(event) {
     // callApi already shows the server error.
   }).finally(function() {
     saveButton.disabled = false;
+  });
+}
+
+function loadEmployeeRates() {
+  var list = document.getElementById('admin-employee-rate-list');
+  var form = document.getElementById('admin-employee-rate-form');
+  if (!list || !form) return;
+  Promise.all([
+    callApi('listEmployeeRates', AUTH.token),
+    callApi('listEmployees', AUTH.token),
+    callApi('listJobs', AUTH.token)
+  ]).then(function(results) {
+    ADMIN_EMPLOYEE_RATES = results[0] || [];
+    ADMIN_EMPLOYEES = results[1] || [];
+    ADMIN_JOBS = results[2] || [];
+    var employeeSelect = form.elements.namedItem('empId');
+    var jobSelect = form.elements.namedItem('jobId');
+    employeeSelect.innerHTML = ADMIN_EMPLOYEES.map(function(employee) {
+      return '<option value="' + escapeHtml(employee.empId) + '">' +
+        escapeHtml(employee.name + ' (' + employee.empId + ')' +
+          (employee.status === 'active' ? '' : '（已停用）')) + '</option>';
+    }).join('');
+    jobSelect.innerHTML = ADMIN_JOBS.map(function(job) {
+      return '<option value="' + escapeHtml(job.jobId) + '">' +
+        escapeHtml(job.jobId + ' · ' + job.name +
+          (job.status === 'active' ? '' : '（已停用）')) + '</option>';
+    }).join('');
+    if (!ADMIN_EMPLOYEE_RATES.length) {
+      list.innerHTML = '<div style="text-align:center;">尚未設定員工專屬人工</div>';
+      return;
+    }
+    var html = '<table><thead><tr><th>員工</th><th>工作</th><th>計薪方式</th><th>人工</th><th>備註</th><th>操作</th></tr></thead><tbody>';
+    ADMIN_EMPLOYEE_RATES.forEach(function(rate, index) {
+      html += '<tr><td>' + escapeHtml(rate.empName + ' (' + rate.empId + ')') +
+        '</td><td>' + escapeHtml(rate.jobName + ' (' + rate.jobId + ')') +
+        '</td><td>' + (rate.mode === 'per_hour' ? '按小時' : '按次') +
+        '</td><td>$' + Number(rate.pay).toFixed(2) +
+        '</td><td>' + escapeHtml(rate.note) +
+        '</td><td><button type="button" class="btn small btn-edit-employee-rate" data-rate-index="' + index +
+        '">編輯</button> <button type="button" class="btn small btn-delete-employee-rate" data-rate-id="' +
+        escapeHtml(rate.rateId) + '">刪除</button></td></tr>';
+    });
+    list.innerHTML = html + '</tbody></table>';
+  });
+}
+
+function saveAdminEmployeeRate(event) {
+  event.preventDefault();
+  var form = document.getElementById('admin-employee-rate-form');
+  var data = {
+    rateId: form.elements.namedItem('rateId').value,
+    empId: form.elements.namedItem('empId').value,
+    jobId: form.elements.namedItem('jobId').value,
+    mode: form.elements.namedItem('mode').value,
+    pay: form.elements.namedItem('pay').value,
+    note: form.elements.namedItem('note').value.trim()
+  };
+  callApi('saveEmployeeRate', AUTH.token, data).then(function(result) {
+    alert(result.msg || '員工專屬人工已儲存。');
+    resetEmployeeRateForm();
+    loadEmployeeRates();
+  });
+}
+
+function resetEmployeeRateForm() {
+  var form = document.getElementById('admin-employee-rate-form');
+  if (!form) return;
+  form.reset();
+  form.elements.namedItem('rateId').value = '';
+}
+
+function editEmployeeRate(index) {
+  var rate = ADMIN_EMPLOYEE_RATES[index];
+  var form = document.getElementById('admin-employee-rate-form');
+  if (!rate || !form) return;
+  form.elements.namedItem('rateId').value = rate.rateId;
+  form.elements.namedItem('empId').value = rate.empId;
+  form.elements.namedItem('jobId').value = rate.jobId;
+  form.elements.namedItem('mode').value = rate.mode;
+  form.elements.namedItem('pay').value = rate.pay;
+  form.elements.namedItem('note').value = rate.note;
+}
+
+function deleteEmployeeRate(button) {
+  var rateId = button.getAttribute('data-rate-id');
+  if (!rateId || !confirm('確定刪除此員工專屬人工設定？')) return;
+  button.disabled = true;
+  callApi('deleteEmployeeRate', AUTH.token, rateId).then(function(result) {
+    alert(result.msg || '設定已刪除。');
+    loadEmployeeRates();
+  }).finally(function() {
+    button.disabled = false;
   });
 }
 
@@ -297,8 +472,9 @@ function loadAdminAssignments() {
       el.innerHTML = '<div style="text-align:center;">' + (unmatchedOnly ? '目前沒有未配對員工行程 🎉' : '當日無排班記錄') + '</div>';
       return;
     }
+    ADMIN_ASSIGNMENTS = res;
     var activeEmps = ADMIN_EMPLOYEES.filter(function(e) { return e.status === 'active'; });
-    var html = '<table class="assignment-table"><thead><tr><th>日期</th><th>時間</th><th>員工</th><th>工作名稱</th><th>預計人工</th><th>地點</th></tr></thead><tbody>';
+    var html = '<table class="assignment-table"><thead><tr><th>日期</th><th>時間</th><th>員工</th><th>工作名稱</th><th>預計人工</th><th>單堂自訂</th><th>地點</th><th>操作</th></tr></thead><tbody>';
     res.forEach(function(a) {
       var empCellHtml;
       if (a.empId) {
@@ -311,10 +487,43 @@ function loadAdminAssignments() {
           '<select class="assign-emp-select" data-assign-id="' + escapeHtml(a.assignId) + '" style="min-width:110px;">' + opts + '</select>' +
           '<button type="button" class="btn small primary btn-assign-emp" data-assign-id="' + escapeHtml(a.assignId) + '">派更</button></div>';
       }
-      html += '<tr><td>' + escapeHtml(a.date) + '</td><td>' + escapeHtml(a.start + ' - ' + a.end) + '</td><td>' + empCellHtml + '</td><td>' + escapeHtml(a.job) + '</td><td>' + escapeHtml(formatAssignmentPay(a)) + '</td><td>' + escapeHtml(a.location||'-') + '</td></tr>';
+      var customPay = a.customPay !== '' && a.customPay !== null
+        ? (a.customPayMode === 'per_hour' ? '$' + a.customPay + '/小時' : '$' + a.customPay + '/次')
+        : '-';
+      html += '<tr><td>' + escapeHtml(a.date) + '</td><td>' + escapeHtml(a.start + ' - ' + a.end) + '</td><td>' + empCellHtml +
+        '</td><td>' + escapeHtml(a.job) + '</td><td>' + escapeHtml(formatAssignmentPay(a)) +
+        '</td><td>' + escapeHtml(customPay) + '</td><td>' + escapeHtml(a.location||'-') +
+        '</td><td><button type="button" class="btn small btn-edit-assignment-pay" data-assign-id="' +
+        escapeHtml(a.assignId) + '">修改人工</button></td></tr>';
     });
     html += '</tbody></table>';
     el.innerHTML = html;
+  });
+}
+
+function showAssignmentPayDialog(assignment) {
+  var dialog = document.getElementById('assignment-pay-dialog');
+  var form = document.getElementById('assignment-pay-form');
+  if (!dialog || !form || typeof dialog.showModal !== 'function') return;
+  form.elements.namedItem('assignmentId').value = assignment.assignId;
+  form.elements.namedItem('mode').value = assignment.customPayMode || assignment.payMode || 'per_hour';
+  form.elements.namedItem('pay').value = assignment.customPay === '' ? '' : assignment.customPay;
+  dialog.showModal();
+}
+
+function saveAssignmentPay(event) {
+  event.preventDefault();
+  var form = document.getElementById('assignment-pay-form');
+  var dialog = document.getElementById('assignment-pay-dialog');
+  var data = {
+    mode: form.elements.namedItem('mode').value,
+    pay: form.elements.namedItem('pay').value
+  };
+  callApi('updateAssignmentPay', AUTH.token,
+    form.elements.namedItem('assignmentId').value, data).then(function(result) {
+    alert(result.msg || '單堂人工已更新。');
+    dialog.close();
+    loadAdminAssignments();
   });
 }
 
@@ -336,11 +545,13 @@ function formatAssignmentPay(item) {
 function loadAdminPunches() {
   var el = document.getElementById('admin-punch-list');
   var nameInput = document.getElementById('punch-employee-name');
+  var monthInput = document.getElementById('punch-month-input');
   var employeeName = nameInput ? nameInput.value : '';
+  var month = monthInput && monthInput.value ? monthInput.value : getCurMonth();
   if (!el) return;
   el.innerHTML = '<div style="color:var(--muted);text-align:center;">載入中…</div>';
-  callApi('listAllPunches', AUTH.token, 'recent', employeeName).then(function(res) {
-    if (!res || !res.length) { el.innerHTML = '<div style="text-align:center;">過去三日內無打卡紀錄</div>'; return; }
+  callApi('listAllPunches', AUTH.token, month, employeeName).then(function(res) {
+    if (!res || !res.length) { el.innerHTML = '<div style="text-align:center;">所選月份無打卡紀錄</div>'; return; }
     var html = '<table><thead><tr><th>時間</th><th>員工</th><th>類型</th><th>工作項目</th><th>工時(h)</th><th>人工(元)</th><th>GPS</th></tr></thead><tbody>';
     res.forEach(function(p) {
       var gpsText = p.hasGps ? '<a href="' + p.mapsUrl + '" target="_blank">📍 定位</a>' : '-';
@@ -358,9 +569,12 @@ function loadAdminSettlements() {
   el.innerHTML = '<div style="color:var(--muted);text-align:center;">載入中…</div>';
   callApi('listSettlements', AUTH.token, m).then(function(res) {
     if (!res || !res.length) { el.innerHTML = '<div style="text-align:center;">本月尚未結算</div>'; return; }
-    var html = '<table><thead><tr><th>月份</th><th>員工</th><th>工作次數</th><th>總時數(h)</th><th>總薪金(元)</th><th>狀態</th></tr></thead><tbody>';
+    var html = '<table><thead><tr><th>月份</th><th>員工</th><th>工作次數</th><th>總時數(h)</th><th>常規課堂人工</th><th>私人班佣金</th><th>總薪金</th><th>狀態</th></tr></thead><tbody>';
     res.forEach(function(s) {
-      html += '<tr><td>' + s.month + '</td><td>' + s.empName + '</td><td>' + s.jobCount + '</td><td>' + s.totalHours + '</td><td>$' + s.totalPay + '</td><td>' + s.status + '</td></tr>';
+      html += '<tr><td>' + escapeHtml(s.month) + '</td><td>' + escapeHtml(s.empName) + '</td><td>' +
+        s.jobCount + '</td><td>' + s.totalHours + '</td><td>$' + s.regularPay.toFixed(2) +
+        '</td><td>$' + s.privateCommission.toFixed(2) + '</td><td>$' + s.totalPay.toFixed(2) +
+        '</td><td>' + escapeHtml(s.status) + '</td></tr>';
     });
     html += '</tbody></table>';
     el.innerHTML = html;
@@ -380,14 +594,15 @@ function doSettleMonth() {
 // === 員工數據載入與渲染 ===
 function loadMyPunches() {
   var el = document.getElementById('my-punch-list');
-  var m = document.getElementById('my-punch-month-input').value;
   if (!el) return;
+  var monthInput = document.getElementById('my-punch-month-input');
+  var m = monthInput ? monthInput.value : getCurMonth();
   el.innerHTML = '<div style="color:var(--muted);text-align:center;">載入中…</div>';
   callApi('getMyPunches', AUTH.token, m).then(function(res) {
     if (!res || !res.length) { el.innerHTML = '<div style="text-align:center;">本月無打卡紀錄</div>'; return; }
     var html = '<table><thead><tr><th>時間</th><th>類型</th><th>工作名稱</th><th>工時(h)</th><th>人工(元)</th></tr></thead><tbody>';
     res.forEach(function(p) {
-      html += '<tr><td>' + p.time + '</td><td>' + p.type + '</td><td>' + p.job + '</td><td>' + (p.hours||'-') + '</td><td>' + (p.pay?'$'+p.pay:'-') + '</td></tr>';
+      html += '<tr><td>' + p.time + '</td><td>' + p.type + '</td><td>' + p.job + '</td><td>' + (p.hours||'-') + '</td><td>' + formatPunchPayCell(p) + '</td></tr>';
     });
     html += '</tbody></table>';
     el.innerHTML = html;
@@ -402,7 +617,9 @@ function loadMySalary() {
   callApi('getMySalary', AUTH.token, m).then(function(res) {
     if (!res || !res.ok) { el.innerHTML = '<div style="text-align:center;">無資料</div>'; return; }
     var html = '<div class="summary-cards">' +
-      '<div class="summary-card"><div class="summary-value primary">$' + res.totalPay + '</div><div>本月預估薪金</div></div>' +
+      '<div class="summary-card"><div class="summary-value primary">$' + res.totalPay.toFixed(2) + '</div><div>本月薪金預覽</div></div>' +
+      '<div class="summary-card"><div class="summary-value">$' + res.regularPay.toFixed(2) + '</div><div>常規課堂人工</div></div>' +
+      '<div class="summary-card"><div class="summary-value">$' + res.privateCommission.toFixed(2) + '</div><div>私人班佣金（已結算）</div></div>' +
       '<div class="summary-card"><div class="summary-value">' + res.totalHours + ' h</div><div>總累計工時</div></div>' +
       '<div class="summary-card"><div class="summary-value">' + (res.settled ? '已結算' : '未結算') + '</div><div>結算狀態</div></div>' +
       '</div>';
@@ -622,6 +839,7 @@ function sendClockOut(latitude, longitude, selectedAssignmentIds) {
   callApi.apply(null, callArgs).then(function(res) {
     setPunchUi(false, res.time, res.msg || '下班打卡成功，已完成今日打卡。');
     loadEmployeeHistory();
+    loadMySalary();
   }).catch(function() {
     loadPunchStatus();
   });
@@ -771,9 +989,10 @@ function loadEmployeeHistory() {
           var detail = item.job ? '<strong>' + escapeHtml(item.job) + '</strong>' : '<strong>未填工作名稱</strong>';
           var time = item.start || item.end ? '（' + escapeHtml(item.start || '--') + ' - ' + escapeHtml(item.end || '--') + '）' : '';
           var pay = '；預計人工 ' + escapeHtml(formatAssignmentPay(item));
+          var badge = item.completed ? '✅ ' : '';
           var location = item.location ? ' @' + escapeHtml(item.location) : '';
           var note = item.note ? '；' + escapeHtml(item.note) : '';
-          return '<div class="today-work-item">' + detail + ' ' + time + pay + location + note + '</div>';
+          return '<div class="today-work-item">' + badge + detail + ' ' + time + pay + location + note + '</div>';
         }).join('');
       }
     }
@@ -814,7 +1033,8 @@ function loadEmployeeHistory() {
   });
 }
 
-// DOM 事件綁定
+// DOM 事件綁定（僅在瀏覽器環境執行；避免被誤推送至 GAS 伺服器時執行）
+if (typeof document !== 'undefined') {
 document.addEventListener('DOMContentLoaded', function() {
   updateClock();
   setInterval(updateClock, 1000);
@@ -828,8 +1048,36 @@ document.addEventListener('DOMContentLoaded', function() {
   var employeeList = document.getElementById('admin-employee-list');
   if (employeeList) {
     employeeList.addEventListener('click', function(event) {
-      var button = event.target.closest('.btn-send-password-setup');
+      var button = event.target.closest('button');
+      if (button && button.classList.contains('btn-edit-employee')) {
+        var employee = ADMIN_EMPLOYEES.filter(function(item) {
+          return item.empId === button.getAttribute('data-emp-id');
+        })[0];
+        showEmployeeForm(employee);
+        return;
+      }
       if (button && !button.disabled) sendEmployeePasswordSetup(button);
+    });
+  }
+
+  var btnNewEmployee = document.getElementById('btn-new-employee');
+  if (btnNewEmployee) btnNewEmployee.addEventListener('click', function() { showEmployeeForm(null); });
+  var employeeForm = document.getElementById('admin-employee-form');
+  if (employeeForm) employeeForm.addEventListener('submit', saveAdminEmployee);
+  var btnCancelEmployee = document.getElementById('btn-cancel-employee-edit');
+  if (btnCancelEmployee) btnCancelEmployee.addEventListener('click', hideEmployeeForm);
+
+  var employeeRateForm = document.getElementById('admin-employee-rate-form');
+  if (employeeRateForm) employeeRateForm.addEventListener('submit', saveAdminEmployeeRate);
+  var btnCancelRate = document.getElementById('btn-cancel-rate-edit');
+  if (btnCancelRate) btnCancelRate.addEventListener('click', resetEmployeeRateForm);
+  var employeeRateList = document.getElementById('admin-employee-rate-list');
+  if (employeeRateList) {
+    employeeRateList.addEventListener('click', function(event) {
+      var editButton = event.target.closest('.btn-edit-employee-rate');
+      var deleteButton = event.target.closest('.btn-delete-employee-rate');
+      if (editButton) editEmployeeRate(Number(editButton.dataset.rateIndex));
+      if (deleteButton) deleteEmployeeRate(deleteButton);
     });
   }
 
@@ -915,6 +1163,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (targetPanel) targetPanel.style.display = 'block';
 
       if (targetTab === 'employees') loadAdminEmployees();
+      else if (targetTab === 'employee-rates') loadEmployeeRates();
       else if (targetTab === 'jobs') loadAdminJobs();
       else if (targetTab === 'assign') loadAdminAssignments();
       else if (targetTab === 'punches') loadAdminPunches();
@@ -968,22 +1217,36 @@ document.addEventListener('DOMContentLoaded', function() {
   if (adminAssignList) {
     adminAssignList.addEventListener('click', function(event) {
       var assignBtn = event.target.closest('.btn-assign-emp');
-      if (!assignBtn) return;
-      var aid = assignBtn.getAttribute('data-assign-id');
-      var sel = adminAssignList.querySelector('.assign-emp-select[data-assign-id="' + aid + '"]');
-      var empId = sel ? sel.value : '';
-      if (!empId) return alert('請先選擇員工！');
-      assignBtn.disabled = true;
-      callApi('assignEmployeeToAssignment', AUTH.token, aid, empId).then(function(result) {
-        alert(result.msg || '已指派員工。');
-        loadAdminAssignments();
-      }).finally(function() {
-        assignBtn.disabled = false;
-      });
+      if (assignBtn) {
+        var aid = assignBtn.getAttribute('data-assign-id');
+        var sel = adminAssignList.querySelector('.assign-emp-select[data-assign-id="' + aid + '"]');
+        var empId = sel ? sel.value : '';
+        if (!empId) return alert('請先選擇員工！');
+        assignBtn.disabled = true;
+        callApi('assignEmployeeToAssignment', AUTH.token, aid, empId).then(function(result) {
+          alert(result.msg || '已指派員工。');
+          loadAdminAssignments();
+        }).finally(function() {
+          assignBtn.disabled = false;
+        });
+        return;
+      }
+      var button = event.target.closest('.btn-edit-assignment-pay');
+      if (!button) return;
+      var assignment = ADMIN_ASSIGNMENTS.filter(function(item) {
+        return item.assignId === button.getAttribute('data-assign-id');
+      })[0];
+      if (assignment) showAssignmentPayDialog(assignment);
     });
   }
   var assignUnmatchedToggle = document.getElementById('assign-unmatched-only');
   if (assignUnmatchedToggle) assignUnmatchedToggle.addEventListener('change', loadAdminAssignments);
+  var assignmentPayForm = document.getElementById('assignment-pay-form');
+  if (assignmentPayForm) assignmentPayForm.addEventListener('submit', saveAssignmentPay);
+  var cancelAssignmentPay = document.getElementById('cancel-assignment-pay');
+  if (cancelAssignmentPay) cancelAssignmentPay.addEventListener('click', function() {
+    document.getElementById('assignment-pay-dialog').close();
+  });
 
   var btnSyncAssign = document.getElementById('btn-sync-assign-calendar');
   if (btnSyncAssign) btnSyncAssign.addEventListener('click', syncAdminAssignmentsToday);
@@ -1006,6 +1269,8 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     });
   }
+  var punchMonthInput = document.getElementById('punch-month-input');
+  if (punchMonthInput) punchMonthInput.addEventListener('change', loadAdminPunches);
 
   var btnRefSettle = document.getElementById('btn-refresh-settle');
   if (btnRefSettle) btnRefSettle.addEventListener('click', loadAdminSettlements);
@@ -1018,6 +1283,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
   var btnRefMySalary = document.getElementById('btn-refresh-my-salary');
   if (btnRefMySalary) btnRefMySalary.addEventListener('click', loadMySalary);
+  var salaryMonthInput = document.getElementById('my-salary-month-input');
+  if (salaryMonthInput) salaryMonthInput.addEventListener('change', loadMySalary);
 
   var setupTokenMeta = document.querySelector('meta[name="password-setup-token"]');
   PASSWORD_SETUP_TOKEN = (setupTokenMeta && setupTokenMeta.content) ||
@@ -1040,4 +1307,5 @@ document.addEventListener('DOMContentLoaded', function() {
     }).catch(function() { showView('login'); });
   } else { showView('login'); }
 });
+}
 </script>
