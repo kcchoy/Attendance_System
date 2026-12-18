@@ -64,3 +64,90 @@ function sanitizeEmployee_(emp) {
     email: emp['電郵'], role: emp['角色'], type: emp['類型'], status: emp['狀態']
   };
 }
+
+function bytesToHex_(bytes) {
+  return (bytes || []).map(function (b) {
+    var v = b < 0 ? b + 256 : b;
+    return (v < 16 ? '0' : '') + v.toString(16);
+  }).join('');
+}
+
+function sha256Hex_(text) {
+  var digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    String(text || ''),
+    Utilities.Charset.UTF_8
+  );
+  return bytesToHex_(digest);
+}
+
+function constantTimeEqual_(a, b) {
+  var strA = String(a || '');
+  var strB = String(b || '');
+  if (!strA || !strB || strA.length !== strB.length) return false;
+  var diff = 0;
+  for (var i = 0; i < strA.length; i++) {
+    diff |= strA.charCodeAt(i) ^ strB.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function requireScriptOwner_(actionLabel) {
+  var activeEmail = '';
+  var effectiveEmail = '';
+  try {
+    activeEmail = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+    effectiveEmail = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
+  } catch (e) {}
+  if (!activeEmail || !effectiveEmail || activeEmail !== effectiveEmail) {
+    throw new Error('權限不足：僅限 Apps Script 專案擁有者於編輯器執行' + (actionLabel ? '（' + actionLabel + '）' : '') + '。');
+  }
+}
+
+function acquireThrottle_(key, ttlSeconds) {
+  try {
+    if (typeof CacheService === 'undefined' || !CacheService.getScriptCache) return true;
+    var cache = CacheService.getScriptCache();
+    var cacheKey = 'THROTTLE_' + String(key || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+    if (cache.get(cacheKey)) return false;
+    cache.put(cacheKey, String(Date.now()), Math.max(1, Math.min(21600, Number(ttlSeconds) || 300)));
+    return true;
+  } catch (e) {
+    return true;
+  }
+}
+
+var AUDIT_LOG_SHEET_NAME_ = 'Audit_Log';
+var AUDIT_LOG_HEADERS_ = [
+  '時間戳記(UTC+8)', '操作者Email', '操作者姓名', '角色', '動作類型', '目標對象', '詳細內容'
+];
+
+function writeAuditLog_(actionType, target, details, actor) {
+  try {
+    var ss = getSpreadsheet_();
+    var sheet = ss.getSheetByName(AUDIT_LOG_SHEET_NAME_);
+    if (!sheet) {
+      sheet = ss.insertSheet(AUDIT_LOG_SHEET_NAME_);
+      sheet.appendRow(AUDIT_LOG_HEADERS_);
+      sheet.getRange(1, 1, 1, AUDIT_LOG_HEADERS_.length)
+        .setBackground('#1a73e8')
+        .setFontColor('#ffffff')
+        .setFontWeight('bold');
+      sheet.setFrozenRows(1);
+    }
+    var ts = Utilities.formatDate(new Date(), 'Asia/Hong_Kong', 'yyyy-MM-dd HH:mm:ss');
+    var email = actor ? String(actor['電郵'] || actor.email || actor['登入帳號'] || '') : '';
+    var name = actor ? String(actor['姓名'] || actor.name || '') : '';
+    var role = actor ? String(actor['角色'] || actor.role || '') : 'anonymous';
+    var detailStr = typeof details === 'string' ? details : JSON.stringify(details || '');
+    if (detailStr.length > 1000) detailStr = detailStr.slice(0, 1000) + '…';
+    sheet.appendRow([
+      ts, email, name, role,
+      String(actionType || ''),
+      String(target || ''),
+      detailStr
+    ]);
+  } catch (err) {
+    // 稽核日誌寫入失敗不阻斷主流程
+  }
+}

@@ -27,7 +27,7 @@ function listEmployees(token) {
 }
 
 function saveEmployee(token, data) {
-  requireAdmin_(token);
+  var actor = requireAdmin_(token);
   data = data || {};
   if (!data.name) throw new Error('姓名為必填項。');
 
@@ -78,14 +78,22 @@ function saveEmployee(token, data) {
       '基本計薪方式': basePayMode,
       '基本人工': basePay
     };
-    if (data.newPassword) patch['密碼'] = hashPassword_(data.newPassword);
+    if (data.newPassword) {
+      validateNewPassword_(data.newPassword);
+      patch['密碼'] = hashPassword_(data.newPassword);
+    }
     updateRow_('Employees', existing.__row, patch);
+    if (typeof writeAuditLog_ === 'function') {
+      writeAuditLog_('EMPLOYEE_UPDATED', String(existing['員工編號']), '更新員工資料：' + data.name + '（角色=' + patch['角色'] + '、狀態=' + patch['狀態'] + '）' + (data.newPassword ? '，含重設密碼' : ''), actor);
+    }
     return { ok: true, msg: '員工資料已更新' };
   }
 
+  if (data.password) validateNewPassword_(data.password);
   var emps = readAll_('Employees');
+  var newEmpId = genId_('E', emps.map(function (e) { return e['員工編號']; }));
   appendRow_('Employees', {
-    '員工編號': genId_('E', emps.map(function (e) { return e['員工編號']; })),
+    '員工編號': newEmpId,
     '姓名': data.name,
     '登入帳號': email,
     '密碼': data.password ? hashPassword_(data.password) : '',
@@ -100,14 +108,20 @@ function saveEmployee(token, data) {
     '基本計薪方式': basePayMode,
     '基本人工': basePay
   });
+  if (typeof writeAuditLog_ === 'function') {
+    writeAuditLog_('EMPLOYEE_CREATED', newEmpId, '新增員工：' + data.name + '（' + email + '，角色=' + (data.role || 'user') + '）', actor);
+  }
   return { ok: true, msg: data.password ? '新員工已建立。' : '新員工已建立；請寄送密碼設定連結。' };
 }
 
 function deleteEmployee(token, empId) {
-  requireAdmin_(token);
+  var actor = requireAdmin_(token);
   var row = findRow_('Employees', '員工編號', empId);
   if (!row) return { ok: false, error: '找不到員工' };
   updateRow_('Employees', row.__row, { '狀態': 'inactive' });
+  if (typeof writeAuditLog_ === 'function') {
+    writeAuditLog_('EMPLOYEE_DISABLED', String(empId), '停用員工：' + (row['姓名'] || ''), actor);
+  }
   return { ok: true, msg: '已停用該員工' };
 }
 
@@ -181,7 +195,7 @@ function listAssignments(token, date, empName, unmatchedOnly) {
 }
 
 function assignEmployeeToAssignment(token, assignmentId, empId) {
-  requireAdmin_(token);
+  var actor = requireAdmin_(token);
   var assignment = findRow_('Assignments', '指派編號', assignmentId);
   if (!assignment) throw new Error('找不到該筆排班。');
 
@@ -191,6 +205,9 @@ function assignEmployeeToAssignment(token, assignmentId, empId) {
       '員工編號': '',
       '員工姓名': ''
     });
+    if (typeof writeAuditLog_ === 'function') {
+      writeAuditLog_('ASSIGNMENT_UNASSIGNED', String(assignmentId), '清除排班指派員工', actor);
+    }
     return { ok: true, msg: '已清除該筆排班的指派員工。' };
   }
 
@@ -202,11 +219,14 @@ function assignEmployeeToAssignment(token, assignmentId, empId) {
     '員工編號': String(employee['員工編號']),
     '員工姓名': String(employee['姓名'] || '')
   });
+  if (typeof writeAuditLog_ === 'function') {
+    writeAuditLog_('ASSIGNMENT_ASSIGNED', String(assignmentId), '指派給 ' + employee['員工編號'] + ' ' + (employee['姓名'] || ''), actor);
+  }
   return { ok: true, msg: '已將排班指派給「' + employee['姓名'] + '」。' };
 }
 
 function updateAssignmentPay(token, assignmentId, data) {
-  requireAdmin_(token);
+  var actor = requireAdmin_(token);
   var assignment = findRow_('Assignments', '指派編號', assignmentId);
   if (!assignment) throw new Error('找不到該筆排班。');
   data = data || {};
@@ -216,6 +236,9 @@ function updateAssignmentPay(token, assignmentId, data) {
       '自訂計薪方式': '',
       '自訂人工': ''
     });
+    if (typeof writeAuditLog_ === 'function') {
+      writeAuditLog_('ASSIGNMENT_PAY_CLEARED', String(assignmentId), '清除單堂自訂人工', actor);
+    }
     return { ok: true, msg: '已清除該筆排班的單堂自訂人工。' };
   }
   var mode = normalizePayMode_(data.mode);
@@ -226,6 +249,9 @@ function updateAssignmentPay(token, assignmentId, data) {
     '自訂計薪方式': mode,
     '自訂人工': pay
   });
+  if (typeof writeAuditLog_ === 'function') {
+    writeAuditLog_('ASSIGNMENT_PAY_UPDATED', String(assignmentId), '更新單堂自訂人工：' + mode + ' $' + pay, actor);
+  }
   return { ok: true, msg: '單堂自訂人工已更新。' };
 }
 

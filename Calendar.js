@@ -39,7 +39,8 @@ function syncCalendarToAssignments(token, targetDateStr, calendarNameOrId) {
   return syncCalendarToAssignments_(targetDateStr, calendarNameOrId);
 }
 
-function setupCalendarAutoSync() {
+function setupCalendarAutoSync_() {
+  requireScriptOwner_('setupCalendarAutoSync');
   return ensureCalendarAutoSyncTrigger_();
 }
 
@@ -294,6 +295,9 @@ function deleteCalendarAutoSyncTriggers_() {
 }
 
 function autoSyncCalendarTrigger() {
+  if (!acquireThrottle_('AUTO_SYNC_CALENDAR', 300)) {
+    return { ok: true, skipped: true, reason: '日曆自動同步節流鎖（5 分鐘）生效中。' };
+  }
   return syncCalendarToAssignments_(null, null);
 }
 
@@ -675,20 +679,13 @@ function getCalendarByNameOrId_(nameOrId) {
   var configured = TARGET_CALENDARS.filter(function (target) {
     return target.id === nameOrId || target.name === nameOrId;
   })[0];
-  if (configured) {
-    if (!configured.id) throw new Error('日曆「' + configured.name + '」尚未設定 ID。');
-    var configuredCalendar = CalendarApp.getCalendarById(configured.id);
-    if (!configuredCalendar) throw new Error('無法存取日曆「' + configured.name + '」，請確認日曆 ID 與分享權限。');
-    return configuredCalendar;
+  if (!configured) {
+    throw new Error('拒絕存取：日曆「' + nameOrId + '」不在 TARGET_CALENDARS 白名單內。');
   }
-
-  var calendar = CalendarApp.getCalendarById(nameOrId);
-  if (calendar) return calendar;
-
-  var calendars = CalendarApp.getCalendarsByName(nameOrId);
-  if (calendars.length === 1) return calendars[0];
-  if (calendars.length > 1) throw new Error('有多個日曆名稱為「' + nameOrId + '」，請改用日曆 ID。');
-  throw new Error('找不到日曆「' + nameOrId + '」，請確認名稱或 ID。');
+  if (!configured.id) throw new Error('日曆「' + configured.name + '」尚未設定 ID。');
+  var configuredCalendar = CalendarApp.getCalendarById(configured.id);
+  if (!configuredCalendar) throw new Error('無法存取日曆「' + configured.name + '」，請確認日曆 ID 與分享權限。');
+  return configuredCalendar;
 }
 
 function getAssignmentEventId_(assignment) {

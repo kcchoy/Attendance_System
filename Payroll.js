@@ -236,7 +236,7 @@ function listJobs(token) {
 }
 
 function saveJob(token, data) {
-  requireAdmin_(token);
+  var actor = requireAdmin_(token);
   data = data || {};
   var name = String(data.name || '').trim();
   if (!name) throw new Error('請填寫工作名稱。');
@@ -260,9 +260,16 @@ function saveJob(token, data) {
 
   if (existing) {
     updateRow_('Jobs', existing.__row, patch);
+    if (typeof writeAuditLog_ === 'function') {
+      writeAuditLog_('JOB_UPDATED', String(existing['工作編號']), name + '（' + mode + ' $' + pay + '）', actor);
+    }
     return { ok: true, msg: '工作項目已更新' };
   }
-  appendRow_('Jobs', Object.assign({ '工作編號': genId_('J', readAll_('Jobs').map(function (j) { return j['工作編號']; })) }, patch));
+  var newJobId = genId_('J', readAll_('Jobs').map(function (j) { return j['工作編號']; }));
+  appendRow_('Jobs', Object.assign({ '工作編號': newJobId }, patch));
+  if (typeof writeAuditLog_ === 'function') {
+    writeAuditLog_('JOB_CREATED', newJobId, name + '（' + mode + ' $' + pay + '）', actor);
+  }
   return { ok: true, msg: '工作項目已新增' };
 }
 
@@ -291,7 +298,7 @@ function listEmployeeRates(token) {
 }
 
 function saveEmployeeRate(token, data) {
-  requireAdmin_(token);
+  var actor = requireAdmin_(token);
   data = data || {};
   var empId = String(data.empId || '').trim();
   var jobId = String(data.jobId || '').trim();
@@ -328,21 +335,28 @@ function saveEmployeeRate(token, data) {
   };
   if (existing) updateRow_('EmployeeRates', existing.__row, row);
   else appendRow_('EmployeeRates', row);
+  if (typeof writeAuditLog_ === 'function') {
+    writeAuditLog_(existing ? 'RATE_UPDATED' : 'RATE_CREATED', empId + '/' + jobId, mode + ' $' + pay, actor);
+  }
   return { ok: true, msg: existing ? '員工專屬人工已更新。' : '員工專屬人工已新增。' };
 }
 
 function deleteEmployeeRate(token, rateId) {
-  requireAdmin_(token);
+  var actor = requireAdmin_(token);
   var rate = findRow_('EmployeeRates', '設定編號', rateId);
   if (!rate) throw new Error('找不到員工專屬人工設定。');
   deleteRow_('EmployeeRates', rate.__row);
+  if (typeof writeAuditLog_ === 'function') {
+    writeAuditLog_('RATE_DELETED', String(rateId), '刪除 ' + (rate['員工編號'] || '') + '/' + (rate['工作編號'] || ''), actor);
+  }
   return { ok: true, msg: '員工專屬人工設定已刪除。' };
 }
 
 /**
  * 一鍵補齊 EmployeeRates 手動填寫列嘅 設定編號 / 員工姓名 / 工作名稱（Apps Script 編輯器執行）
  */
-function syncEmployeeRatesMetadata() {
+function syncEmployeeRatesMetadata_() {
+  requireScriptOwner_('syncEmployeeRatesMetadata');
   var employeesById = indexRowsByKey_(readAll_('Employees'), '員工編號');
   var jobsById = indexRowsByKey_(readAll_('Jobs'), '工作編號');
   var rates = readAll_('EmployeeRates');
@@ -403,7 +417,8 @@ function syncEmployeeRatesMetadata() {
 /**
  * 一鍵由 Employees（預設工作編號 + 基本人工 / 工種標準人工）批量匯入尚未存在嘅 EmployeeRates 設定
  */
-function seedEmployeeRatesFromEmployees() {
+function seedEmployeeRatesFromEmployees_() {
+  requireScriptOwner_('seedEmployeeRatesFromEmployees');
   var employees = readAll_('Employees');
   var jobsById = indexRowsByKey_(readAll_('Jobs'), '工作編號');
   var rates = readAll_('EmployeeRates');
@@ -725,7 +740,7 @@ function buildOutPunchMetricsMap_(allPunches) {
 }
 
 function settleMonth(token, month) {
-  requireAdmin_(token);
+  var actor = requireAdmin_(token);
   month = String(month || getMonth_(getToday_()));
   if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('月份格式必須為 yyyy-MM。');
 
@@ -809,6 +824,9 @@ function settleMonth(token, month) {
     });
 
     writePrivatePackageSettlementMarks_(packageResults.pendingMarks);
+    if (typeof writeAuditLog_ === 'function') {
+      writeAuditLog_('MONTH_SETTLED', month, '結算員工 ' + Object.keys(employeeIds).length + ' 人，標記私人班套票 ' + packageResults.pendingMarks.length + ' 筆', actor);
+    }
     return {
       ok: true,
       month: month,

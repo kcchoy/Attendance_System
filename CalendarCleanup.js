@@ -25,7 +25,8 @@ var CLEANUP_COL_ = {
 /**
  * 1. 匯出未來 3 個月日曆（含標題及說明）至「日曆整理暫存」工作表
  */
-function exportCalendarForCleanup() {
+function exportCalendarForCleanup_() {
+  requireScriptOwner_('exportCalendarForCleanup');
   var ss = getSpreadsheet_();
   var sheet = ss.getSheetByName(CLEANUP_SHEET_NAME);
   if (!sheet) sheet = ss.insertSheet(CLEANUP_SHEET_NAME);
@@ -135,7 +136,8 @@ function exportCalendarForCleanup() {
  * 2. 將「日曆整理暫存」的修改、刪除與拆分一鍵寫回 Google 日曆
  * （已批次讀取日曆並標記寫回狀態，避免重複執行或逾時重跑時重複拆分）
  */
-function applyCalendarCleanup() {
+function applyCalendarCleanup_() {
+  requireScriptOwner_('applyCalendarCleanup');
   var lock = typeof acquireCalendarSyncLock_ === 'function'
     ? acquireCalendarSyncLock_(30000)
     : { acquired: true, releaseLock: function () {} };
@@ -337,7 +339,8 @@ function applyCalendarCleanup() {
  * 3. 一鍵自動拆分日曆中「同一個日曆ID + 事件ID 偵測到多位員工」的未來 3 個月行程
  * （會保留原行程給第 1 位員工，並為第 2 位起每位員工建立獨立日曆行程；重跑不會重複建立）
  */
-function splitMultiCoachCalendarEvents() {
+function splitMultiCoachCalendarEvents_() {
+  requireScriptOwner_('splitMultiCoachCalendarEvents');
   var lock = typeof acquireCalendarSyncLock_ === 'function'
     ? acquireCalendarSyncLock_(30000)
     : { acquired: true, releaseLock: function () {} };
@@ -633,7 +636,8 @@ function buildSplitEventDescription_(desc, splitCoach, primaryNames, employees, 
  *    - 解決因只框選 A:K 排序導致 L:O 錯位，以及大量無 EventID 重複列的問題
  *    - 同步將 Assignments 重整為 SCHEMA['Assignments'] 標準 14 欄，並重設完整範圍篩選器
  */
-function rebuildFutureAssignmentsFromCalendar() {
+function rebuildFutureAssignmentsFromCalendar_() {
+  requireScriptOwner_('rebuildFutureAssignmentsFromCalendar');
   var lock = typeof acquireCalendarSyncLock_ === 'function'
     ? acquireCalendarSyncLock_(30000)
     : { acquired: true, releaseLock: function () {} };
@@ -836,7 +840,8 @@ function rebuildFutureAssignmentsFromCalendar() {
  * 5. 直接以「日曆整理暫存」的 H 新標題 / I 新說明 與「Google 日曆現有實際事件」比對並寫回
  *    （適用於曾在工作表用「尋找與取代」而同時改動了 F 原標題與 H 新標題的情況；支援 4.5 分鐘分批斷點續跑）
  */
-function applyCalendarCleanupFromSheet() {
+function applyCalendarCleanupFromSheet_() {
+  requireScriptOwner_('applyCalendarCleanupFromSheet');
   var lock = typeof acquireCalendarSyncLock_ === 'function'
     ? acquireCalendarSyncLock_(30000)
     : { acquired: true, releaseLock: function () {} };

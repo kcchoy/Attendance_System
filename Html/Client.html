@@ -34,8 +34,17 @@ function callApi(fnName) {
     var runner = google.script.run
       .withSuccessHandler(function(res) { resolve(res); })
       .withFailureHandler(function(err) {
+        var msg = (err && err.message) ? String(err.message) : String(err || '');
+        if (fnName !== 'checkSession' && fnName !== 'login' &&
+            (msg.indexOf('UNAUTHORIZED') !== -1 || msg.indexOf('未登入') !== -1 || msg.indexOf('登入已過期') !== -1)) {
+          AUTH.token = '';
+          AUTH.user = null;
+          try { sessionStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+          try { localStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+          showView('login');
+        }
         if (fnName !== 'checkSession') {
-          alert('系統提示：' + (err.message || err));
+          alert('系統提示：' + msg);
         }
         reject(err);
       });
@@ -724,7 +733,8 @@ function handleLogin(e) {
     if (res && res.ok) {
       AUTH.token = res.token;
       AUTH.user = res.employee;
-      localStorage.setItem('AUTH_TOKEN', res.token);
+      try { sessionStorage.setItem('AUTH_TOKEN', res.token); } catch (e) {}
+      try { localStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
       showView();
     } else {
       alert((res && res.error) ? res.error : '登入失敗');
@@ -736,7 +746,8 @@ function handleLogout() {
   if (AUTH.token) callApi('logout', AUTH.token);
   AUTH.token = '';
   AUTH.user = null;
-  localStorage.removeItem('AUTH_TOKEN');
+  try { sessionStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+  try { localStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
   showView('login');
 }
 
@@ -1392,17 +1403,21 @@ document.addEventListener('DOMContentLoaded', function() {
   if (salaryMonthInput) salaryMonthInput.addEventListener('change', loadMySalary);
 
 
+  // 主動清除舊版殘留於 localStorage 的憑證（改用 sessionStorage 隔離共用裝置）
+  try { localStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+
   var setupTokenMeta = document.querySelector('meta[name="password-setup-token"]');
   PASSWORD_SETUP_TOKEN = (setupTokenMeta && setupTokenMeta.content) ||
     new URLSearchParams(window.location.search).get('setupToken') || '';
   if (PASSWORD_SETUP_TOKEN) {
-    localStorage.removeItem('AUTH_TOKEN');
+    try { sessionStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
     showPasswordSetup();
     return;
   }
 
   // 檢查登入 Session
-  var savedToken = localStorage.getItem('AUTH_TOKEN');
+  var savedToken = '';
+  try { savedToken = sessionStorage.getItem('AUTH_TOKEN') || ''; } catch (e) {}
   if (savedToken) {
     callApi('checkSession', savedToken).then(function(res) {
       if (res && res.ok) {
@@ -1410,11 +1425,11 @@ document.addEventListener('DOMContentLoaded', function() {
         AUTH.user = res.employee;
         showView();
       } else {
-        localStorage.removeItem('AUTH_TOKEN');
+        try { sessionStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
         showView('login');
       }
     }).catch(function() {
-      localStorage.removeItem('AUTH_TOKEN');
+      try { sessionStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
       showView('login');
     });
   } else { showView('login'); }

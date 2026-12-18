@@ -9,7 +9,8 @@ var SCHEMA = {
   'Attendance':  ['記錄編號', '時間', '日期', '員工編號', '員工姓名', '打卡類型', '工作編號', '工作名稱', '經度', '緯度', '地址', '時長(小時)', '人工(元)', '備註', '指派編號'],
   'Assignments': ['指派編號', '員工編號', '員工姓名', '日期', '工作名稱', '開始時間', '結束時間', '地點', '日曆EventID', '狀態', '備註', '工作編號', '自訂計薪方式', '自訂人工'],
   'Settlements': ['結算編號', '員工編號', '員工姓名', '月份', '工作次數', '總時數', '常規課堂人工(元)', '私人班佣金(元)', '總薪金(元)', '狀態', '備註', '結算日期'],
-  'Sessions':    ['token', 'empId', 'expiresAt']
+  'Sessions':    ['token', 'empId', 'expiresAt'],
+  'Audit_Log':   ['時間戳記(UTC+8)', '操作者Email', '操作者姓名', '角色', '動作類型', '目標對象', '詳細內容']
 };
 
 function getSpreadsheet_() {
@@ -22,7 +23,7 @@ function getSheet_(name) {
   var ss = getSpreadsheet_();
   var sh = ss.getSheetByName(name);
   if (!sh) {
-    setupSheets();
+    setupSheets_();
     sh = ss.getSheetByName(name);
   }
   return sh;
@@ -156,7 +157,8 @@ function normalizeAllSheetDateFormats_() {
   return { ok: true, msg: '已統一所有日期欄格式為 yyyy-MM-dd。' };
 }
 
-function normalizeSheetDateFormats() {
+function normalizeSheetDateFormats_() {
+  requireScriptOwner_('normalizeSheetDateFormats');
   return normalizeAllSheetDateFormats_();
 }
 
@@ -167,7 +169,7 @@ function ensureSheetDateFormatNormalized_() {
   }
 }
 
-function upgradePayrollSchema() {
+function upgradePayrollSchema_() {
   var ss = getSpreadsheet_();
   var created = [];
   var addedColumns = [];
@@ -249,10 +251,6 @@ function repairDuplicateAssignmentIds_() {
     range.setValues(values);
   }
   return { ok: true, repaired: repaired, msg: '已修復 ' + repaired + ' 筆重複或空白排班編號。' };
-}
-
-function repairDuplicateAssignmentIds() {
-  return repairDuplicateAssignmentIds_();
 }
 
 function getSheetLastColumnWithRetry_(sheetName, sheet) {

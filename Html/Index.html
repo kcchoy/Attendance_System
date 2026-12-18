@@ -6,12 +6,12 @@
   <meta name="password-setup-token" content="<?= setupToken ?>">
   <meta name="theme-color" content="#0b1120">
   <title>員工打卡系統 · Roller Academy</title>
-  <?!= Include('Layout'); ?>
+  <?!= include_('Layout'); ?>
 </head>
 <body>
   <!-- 1. 登入畫面 -->
   <div id="view-login" class="login-wrap">
-<?!= Include('Login'); ?>  </div>
+<?!= include_('Login'); ?>  </div>
 
   <!-- 2. 主系統外殼（電腦側欄 + 手機底欄） -->
   <div id="app-shell" class="app-shell hidden">
@@ -59,8 +59,8 @@
       </header>
 
       <main class="content-wrap">
-<?!= Include('Employee'); ?>
-<?!= Include('Admin'); ?>      </main>
+<?!= include_('Employee'); ?>
+<?!= include_('Admin'); ?>      </main>
     </div>
 
     <!-- 手機版底部導航列 -->
@@ -132,6 +132,6 @@
     </form>
   </dialog>
 
-  <?!= Include('Client'); ?>
+  <?!= include_('Client'); ?>
 </body>
 </html>
