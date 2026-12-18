@@ -55,7 +55,9 @@ function callApi(fnName) {
         resolve(body.data);
       });
     }).catch(function(err) {
-      alert('系統提示：' + (err.message || err));
+      if (fnName !== 'checkSession') {
+        alert('系統提示：' + (err.message || err));
+      }
       reject(err);
     });
   });
@@ -1329,8 +1331,14 @@ document.addEventListener('DOMContentLoaded', function() {
         AUTH.token = savedToken;
         AUTH.user = res.employee;
         showView();
-      } else { showView('login'); }
-    }).catch(function() { showView('login'); });
+      } else {
+        localStorage.removeItem('AUTH_TOKEN');
+        showView('login');
+      }
+    }).catch(function() {
+      localStorage.removeItem('AUTH_TOKEN');
+      showView('login');
+    });
   } else { showView('login'); }
 });
 }
