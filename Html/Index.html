@@ -1,28 +1,137 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-HK" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="password-setup-token" content="<?= setupToken ?>">
-  <title>員工打卡系統</title>
+  <meta name="theme-color" content="#0b1120">
+  <title>員工打卡系統 · Roller Academy</title>
   <?!= Include('Layout'); ?>
 </head>
 <body>
   <!-- 1. 登入畫面 -->
-  <div id="view-login" class="page-view">
-    <?!= Include('Login'); ?>
+  <div id="view-login" class="login-wrap">
+<?!= Include('Login'); ?>  </div>
+
+  <!-- 2. 主系統外殼（電腦側欄 + 手機底欄） -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- 電腦版左側導航列 -->
+    <aside class="sidebar">
+      <div class="brand-row">
+        <div class="brand-icon">⏱</div>
+        <div>
+          <div class="brand-name">員工打卡系統</div>
+          <div class="brand-sub">Roller Academy</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">個人考勤</div>
+      <button class="nav-item active" data-app-view="clock" type="button"><span>⏱</span><span>上班打卡</span></button>
+      <button class="nav-item" data-app-view="schedule" type="button"><span>📅</span><span>我的排班</span></button>
+      <button class="nav-item" data-app-view="history" type="button"><span>📋</span><span>打卡紀錄</span></button>
+      <button class="nav-item" data-app-view="salary" type="button"><span>💰</span><span>本月薪金</span></button>
+
+      <div class="admin-only hidden">
+        <div class="nav-section-label">管理後台</div>
+        <button class="nav-item" data-app-view="admin-assign" type="button"><span>🗓️</span><span>工作排班</span></button>
+        <button class="nav-item" data-app-view="admin-punches" type="button"><span>🧾</span><span>全部打卡紀錄</span></button>
+        <button class="nav-item" data-app-view="admin-employees" type="button"><span>👥</span><span>員工管理</span></button>
+        <button class="nav-item" data-app-view="admin-employee-rates" type="button"><span>💵</span><span>員工專屬人工</span></button>
+        <button class="nav-item" data-app-view="admin-jobs" type="button"><span>🗂️</span><span>工作項目</span></button>
+        <button class="nav-item" data-app-view="admin-settle" type="button"><span>⚡</span><span>月薪結算</span></button>
+      </div>
+
+      <div class="sidebar-footer">RS Attendance · Web App</div>
+    </aside>
+
+    <!-- 主內容區 -->
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-title" id="topbar-title">⏱ 上班打卡</div>
+        <div class="topbar-actions">
+          <button id="btn-theme-toggle" class="btn small" type="button" title="切換深色／淺色主題">☀️</button>
+          <span class="user-pill">
+            <span id="emp-name-display">--</span>
+            <span id="user-role-tag" class="role-tag">--</span>
+          </span>
+          <button id="btn-emp-logout" class="btn ghost small" type="button">登出</button>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+<?!= Include('Employee'); ?>
+<?!= Include('Admin'); ?>      </main>
+    </div>
+
+    <!-- 手機版底部導航列 -->
+    <nav class="bottom-nav" aria-label="主要導航">
+      <button class="bnav-btn active" data-app-view="clock" type="button"><span class="bnav-ico">⏱</span><span>打卡</span></button>
+      <button class="bnav-btn" data-app-view="schedule" type="button"><span class="bnav-ico">📅</span><span>排班</span></button>
+      <button class="bnav-btn" data-app-view="history" type="button"><span class="bnav-ico">📋</span><span>紀錄</span></button>
+      <button class="bnav-btn" data-app-view="salary" type="button"><span class="bnav-ico">💰</span><span>薪金</span></button>
+      <button id="bnav-admin-btn" class="bnav-btn admin-only hidden" type="button"><span class="bnav-ico">☰</span><span>管理</span></button>
+    </nav>
   </div>
 
-  <!-- 2. 員工打卡主畫面 -->
-  <div id="view-employee" class="page-view" style="display:none;">
-    <?!= Include('Employee'); ?>
+  <!-- 手機版「管理後台」底部抽屜 -->
+  <div id="mobile-admin-sheet" class="modal-backdrop hidden">
+    <div class="more-sheet" id="mobile-admin-sheet-box">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <strong style="font-size:15px;">管理後台模組</strong>
+        <button id="btn-close-admin-sheet" class="btn ghost small" type="button">✕ 關閉</button>
+      </div>
+      <div class="more-grid">
+        <button class="more-tile" data-app-view="admin-assign" type="button"><span class="ico">🗓️</span><span>工作排班</span></button>
+        <button class="more-tile" data-app-view="admin-punches" type="button"><span class="ico">🧾</span><span>全部打卡紀錄</span></button>
+        <button class="more-tile" data-app-view="admin-employees" type="button"><span class="ico">👥</span><span>員工管理</span></button>
+        <button class="more-tile" data-app-view="admin-employee-rates" type="button"><span class="ico">💵</span><span>員工專屬人工</span></button>
+        <button class="more-tile" data-app-view="admin-jobs" type="button"><span class="ico">🗂️</span><span>工作項目</span></button>
+        <button class="more-tile" data-app-view="admin-settle" type="button"><span class="ico">⚡</span><span>月薪結算</span></button>
+      </div>
+    </div>
   </div>
 
-  <!-- 3. 管理員後台畫面 -->
-  <div id="view-admin" class="page-view" style="display:none;">
-    <?!= Include('Admin'); ?>
-  </div>
+  <!-- 對話框：臨時頂更打卡 -->
+  <dialog id="clock-in-job-dialog" class="job-select-dialog" aria-labelledby="clock-in-job-title">
+    <form id="clock-in-job-form">
+      <h2 id="clock-in-job-title">選擇臨時頂更工作項目</h2>
+      <label for="clock-in-assignment">工作項目</label>
+      <select id="clock-in-assignment"></select>
+      <p id="clock-in-job-help" class="job-select-help"></p>
+      <div class="job-select-actions">
+        <button type="button" id="cancel-clock-in-job" class="btn ghost">取消</button>
+        <button type="submit" id="confirm-clock-in-job" class="btn primary">上班打卡</button>
+      </div>
+    </form>
+  </dialog>
 
-    <?!= Include('Client'); ?>
+  <!-- 對話框：下班自動分段確認 -->
+  <dialog id="clock-out-confirm-dialog" class="job-select-dialog" aria-labelledby="clock-out-confirm-title">
+    <form id="clock-out-confirm-form">
+      <h2 id="clock-out-confirm-title">確認今日已完成課堂</h2>
+      <p id="clock-out-summary" class="job-select-help" style="margin:0 0 10px;"></p>
+      <div id="clock-out-shift-list" style="display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto;"></div>
+      <p id="clock-out-total" style="margin:12px 0 0;font-weight:700;color:var(--primary);"></p>
+      <div class="job-select-actions">
+        <button type="button" id="cancel-clock-out-confirm" class="btn ghost">取消</button>
+        <button type="submit" id="submit-clock-out-confirm" class="btn clock-out-btn">確認下班並結算</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 對話框：修改單堂人工 -->
+  <dialog id="assignment-pay-dialog" class="job-select-dialog">
+    <form id="assignment-pay-form">
+      <h2>修改單堂人工</h2>
+      <input type="hidden" name="assignmentId">
+      <label>計薪方式</label>
+      <select name="mode" required style="display:block;width:100%;margin-top:6px;"><option value="per_hour">按小時</option><option value="per_job">按次</option></select>
+      <label style="margin-top:12px;">自訂人工（留空即清除單堂自訂）</label>
+      <input name="pay" type="number" min="0" step="0.01" style="display:block;width:100%;margin-top:6px;">
+      <div class="job-select-actions"><button type="button" id="cancel-assignment-pay" class="btn ghost">取消</button><button type="submit" class="btn primary">儲存</button></div>
+    </form>
+  </dialog>
+
+  <?!= Include('Client'); ?>
 </body>
 </html>

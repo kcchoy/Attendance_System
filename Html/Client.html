@@ -67,44 +67,128 @@ function updateClock() {
   }
 }
 
+var VIEW_TITLES = {
+  'clock': '⏱ 上班打卡',
+  'schedule': '📅 我的排班',
+  'history': '📋 打卡紀錄',
+  'salary': '💰 本月薪金',
+  'admin-employees': '👥 員工管理',
+  'admin-employee-rates': '💵 員工專屬人工',
+  'admin-jobs': '🗂️ 工作項目',
+  'admin-assign': '🗓️ 工作排班',
+  'admin-punches': '🧾 全部打卡紀錄',
+  'admin-settle': '⚡ 月薪結算'
+};
+
+function initTheme() {
+  var saved = '';
+  try { saved = localStorage.getItem('RS_ATT_THEME') || ''; } catch (e) {}
+  var theme = saved === 'light' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', theme);
+  var btn = document.getElementById('btn-theme-toggle');
+  if (btn) btn.textContent = theme === 'light' ? '🌙' : '☀️';
+}
+
+function toggleTheme() {
+  var current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  var next = current === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem('RS_ATT_THEME', next); } catch (e) {}
+  var btn = document.getElementById('btn-theme-toggle');
+  if (btn) btn.textContent = next === 'light' ? '🌙' : '☀️';
+}
+
+function closeMobileAdminSheet() {
+  var sheet = document.getElementById('mobile-admin-sheet');
+  if (sheet) sheet.classList.add('hidden');
+}
+
+function openMobileAdminSheet() {
+  var sheet = document.getElementById('mobile-admin-sheet');
+  if (sheet) sheet.classList.remove('hidden');
+}
+
+function switchAppView(viewKey) {
+  var targetId = 'page-' + viewKey;
+  var targetEl = document.getElementById(targetId);
+  if (!targetEl) return;
+
+  document.querySelectorAll('.app-section').forEach(function(sec) {
+    sec.classList.toggle('hidden', sec.id !== targetId);
+  });
+  document.querySelectorAll('[data-app-view]').forEach(function(btn) {
+    btn.classList.toggle('active', btn.getAttribute('data-app-view') === viewKey);
+  });
+  var isAdminView = viewKey.indexOf('admin-') === 0;
+  var bnavAdminBtn = document.getElementById('bnav-admin-btn');
+  if (bnavAdminBtn) bnavAdminBtn.classList.toggle('active', isAdminView);
+
+  var titleEl = document.getElementById('topbar-title');
+  if (titleEl && VIEW_TITLES[viewKey]) titleEl.textContent = VIEW_TITLES[viewKey];
+
+  closeMobileAdminSheet();
+  try { window.scrollTo(0, 0); } catch (e) {}
+
+  if (viewKey === 'clock') {
+    loadPunchStatus();
+  } else if (viewKey === 'schedule' || viewKey === 'history') {
+    try { loadEmployeeHistory(); } catch (e) {}
+  } else if (viewKey === 'salary') {
+    try { loadMySalary(); } catch (e) {}
+  } else if (viewKey === 'admin-employees') {
+    loadAdminEmployees();
+  } else if (viewKey === 'admin-employee-rates') {
+    loadEmployeeRates();
+  } else if (viewKey === 'admin-jobs') {
+    loadAdminJobs();
+  } else if (viewKey === 'admin-assign') {
+    loadAdminAssignments();
+  } else if (viewKey === 'admin-punches') {
+    loadAdminPunches();
+  } else if (viewKey === 'admin-settle') {
+    loadAdminSettlements();
+  }
+}
+
 function showView(viewOverride) {
   var viewLogin = document.getElementById('view-login');
-  var viewEmployee = document.getElementById('view-employee');
-  var viewAdmin = document.getElementById('view-admin');
-
-  if (viewLogin) viewLogin.style.display = 'none';
-  if (viewEmployee) viewEmployee.style.display = 'none';
-  if (viewAdmin) viewAdmin.style.display = 'none';
+  var appShell = document.getElementById('app-shell');
 
   if (viewOverride === 'login' || !AUTH.token) {
-    if (viewLogin) viewLogin.style.display = 'block';
+    if (viewLogin) viewLogin.classList.remove('hidden');
+    if (appShell) appShell.classList.add('hidden');
+    closeMobileAdminSheet();
     return;
   }
 
-  if (AUTH.user && AUTH.user.role === 'admin') {
-    if (viewAdmin) viewAdmin.style.display = 'block';
-    if (viewEmployee) viewEmployee.style.display = 'block';
-    var adminLabel = document.getElementById('admin-name-display');
-    if (adminLabel) adminLabel.textContent = AUTH.user.name || '管理員';
-    var empLabel = document.getElementById('emp-name-display');
-    if (empLabel) empLabel.textContent = AUTH.user.name || '管理員';
+  if (viewLogin) viewLogin.classList.add('hidden');
+  if (appShell) appShell.classList.remove('hidden');
+
+  var isAdmin = !!(AUTH.user && AUTH.user.role === 'admin');
+  document.querySelectorAll('.admin-only').forEach(function(el) {
+    el.classList.toggle('hidden', !isAdmin);
+  });
+
+  var empLabel = document.getElementById('emp-name-display');
+  if (empLabel) empLabel.textContent = AUTH.user ? (AUTH.user.name || (isAdmin ? '管理員' : '')) : '';
+  var roleTag = document.getElementById('user-role-tag');
+  if (roleTag) {
+    var typeStr = AUTH.user && String(AUTH.user.type || '').toLowerCase() === 'parttime' ? '兼職' : '全職';
+    roleTag.textContent = isAdmin ? '管理員' : typeStr;
+  }
+
+  if (isAdmin) {
     initAdminDefaultMonth();
     initAdminAssignmentDate();
     loadAssignmentEmployees();
-    loadAdminPunches();
-    loadAdminSettlements();
-    loadPunchStatus();
-    try { loadEmployeeHistory(); } catch(e) {}
-    try { loadMySalary(); } catch(e) {}
   } else {
-    if (viewEmployee) viewEmployee.style.display = 'block';
-    var empLabel = document.getElementById('emp-name-display');
-    if (empLabel) empLabel.textContent = AUTH.user ? (AUTH.user.name || '') : '';
     initEmpDefaultMonth();
-    loadPunchStatus();
-    loadMySalary();
-    try { loadEmployeeHistory(); } catch(e) {}
   }
+
+  loadPunchStatus();
+  try { loadEmployeeHistory(); } catch (e) {}
+  try { loadMySalary(); } catch (e) {}
+  switchAppView('clock');
 }
 
 function initAdminDefaultMonth() {
@@ -1038,8 +1122,27 @@ function loadEmployeeHistory() {
 // DOM 事件綁定（僅在瀏覽器環境執行；避免被誤推送至 GAS 伺服器時執行）
 if (typeof document !== 'undefined') {
 document.addEventListener('DOMContentLoaded', function() {
+  initTheme();
   updateClock();
   setInterval(updateClock, 1000);
+
+  var btnTheme = document.getElementById('btn-theme-toggle');
+  if (btnTheme) btnTheme.addEventListener('click', toggleTheme);
+
+  document.querySelectorAll('[data-app-view]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      switchAppView(btn.getAttribute('data-app-view'));
+    });
+  });
+
+  var bnavAdminBtn = document.getElementById('bnav-admin-btn');
+  if (bnavAdminBtn) bnavAdminBtn.addEventListener('click', openMobileAdminSheet);
+  var adminSheet = document.getElementById('mobile-admin-sheet');
+  var adminSheetBox = document.getElementById('mobile-admin-sheet-box');
+  var btnCloseAdminSheet = document.getElementById('btn-close-admin-sheet');
+  if (adminSheet) adminSheet.addEventListener('click', closeMobileAdminSheet);
+  if (adminSheetBox) adminSheetBox.addEventListener('click', function(e) { e.stopPropagation(); });
+  if (btnCloseAdminSheet) btnCloseAdminSheet.addEventListener('click', closeMobileAdminSheet);
 
   var loginForm = document.getElementById('login-form');
   if (loginForm) loginForm.addEventListener('submit', handleLogin);
@@ -1287,6 +1390,7 @@ document.addEventListener('DOMContentLoaded', function() {
   if (btnRefMySalary) btnRefMySalary.addEventListener('click', loadMySalary);
   var salaryMonthInput = document.getElementById('my-salary-month-input');
   if (salaryMonthInput) salaryMonthInput.addEventListener('change', loadMySalary);
+
 
   var setupTokenMeta = document.querySelector('meta[name="password-setup-token"]');
   PASSWORD_SETUP_TOKEN = (setupTokenMeta && setupTokenMeta.content) ||

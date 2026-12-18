@@ -1,339 +1,937 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-HK" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="password-setup-token" content="">
-  <meta name="theme-color" content="#10141b">
+  <meta name="theme-color" content="#0b1120">
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <title>員工打卡系統</title>
+  <title>員工打卡系統 · Roller Academy</title>
   <style>
-:root{
-  color-scheme:dark;
-  --primary:#8ab4f8; --primary-dk:#aecbfa;
-  --bg:#10141b; --card:#191f29; --card-raised:#202835;
-  --text:#e8edf5; --muted:#a3adbb; --line:#364151;
-  --row-alt:#1d2530; --row-hover:#283443;
-  --danger:#f28b82; --ok:#81c995; --warn:#fdd663; --radius:14px;
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1120;
+  --bg-elev: #111827;
+  --bg-card: #172033;
+  --bg-card-hover: #1e293b;
+  --bg-input: #0f172a;
+  --border: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(148, 163, 184, 0.28);
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+  --text-soft: #cbd5e1;
+  --primary: #38bdf8;
+  --primary-strong: #0284c7;
+  --primary-bg: rgba(56, 189, 248, 0.14);
+  --success: #22c55e;
+  --success-bg: rgba(34, 197, 94, 0.16);
+  --warn: #facc15;
+  --warn-bg: rgba(250, 204, 21, 0.15);
+  --danger: #ef4444;
+  --danger-bg: rgba(239, 68, 68, 0.16);
+  --purple: #a78bfa;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --nav-bg: rgba(15, 23, 42, 0.94);
+  /* Legacy token aliases for inline styles */
+  --card: var(--bg-card);
+  --card-raised: var(--bg-card-hover);
+  --muted: var(--text-muted);
+  --line: var(--border);
+  --ok: var(--success);
+  --radius: 14px;
 }
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--text)}
-button,input,select,textarea{font:inherit}
-a{color:var(--primary)}
-.btn{border:1px solid var(--line);background:var(--card-raised);color:var(--text);padding:10px 16px;border-radius:10px;font-size:15px;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
-.btn:hover:not(:disabled){background:var(--row-hover);border-color:#526176}
-.btn:active:not(:disabled){transform:translateY(1px)}
-.btn:disabled{opacity:.5;cursor:not-allowed}
-.btn.primary{background:var(--primary);border-color:var(--primary);color:#101722;font-weight:650}
-.btn.primary:hover:not(:disabled){background:var(--primary-dk);border-color:var(--primary-dk)}
-.btn.ghost{background:transparent}
-.btn.big{padding:16px 22px;font-size:17px;font-weight:600;width:100%}
-.container{max-width:1180px;margin:0 auto;padding:20px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:16px;box-shadow:0 8px 24px rgba(0,0,0,.16)}
-.topbar{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;background:var(--card);border-bottom:1px solid var(--line)}
-.brand{font-weight:700;font-size:17px}
-.login-wrap{min-height:90vh;display:flex;align-items:center;justify-content:center;padding:20px}
-.login-card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:36px 30px;width:100%;max-width:420px;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.24)}
-.login-card input{width:100%;padding:11px 12px;margin:8px 0 16px;border:1px solid var(--line);border-radius:8px}
-input,select,textarea{background:#121923;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-input::placeholder,textarea::placeholder{color:#7f8a99}
-input:focus,select:focus,textarea:focus,.btn:focus-visible,.tab:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-input[type="month"]{color-scheme:dark}
-.clock-card{text-align:center}
-.clock-now{font-size:44px;font-weight:700}
-.punch-status{display:inline-block;margin:0 auto 6px;padding:9px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card-raised);color:var(--muted);font-weight:600}
-.punch-status[data-state="clocked-in"]{color:var(--ok);border-color:#38664b;background:#182820}
-.punch-status[data-state="clocked-out"]{color:var(--primary);border-color:#405b7a;background:#192638}
-.punch-status[data-state="error"]{color:var(--danger);border-color:#74433f;background:#2c1e20}
-.clock-actions{display:flex;gap:12px;margin-top:14px}
-dialog.job-select-dialog{width:min(92vw,460px);padding:22px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--text);box-shadow:0 18px 48px rgba(0,0,0,.4)}
-dialog.job-select-dialog::backdrop{background:rgba(0,0,0,.68)}
-.job-select-dialog h2{margin:0 0 18px}
-.job-select-dialog label{display:block;margin-bottom:8px;color:var(--muted)}
-.job-select-dialog select{width:100%;min-height:48px}
-.job-select-help{min-height:1.4em;color:var(--muted);font-size:14px}
-.job-select-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
-.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
-.tab{border:none;background:transparent;padding:12px 15px;font-size:14px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
-.tab:hover{color:var(--text);background:rgba(255,255,255,.035)}
-.tab.active{color:var(--primary);border-bottom-color:var(--primary)}
-.table-wrap{overflow:auto;max-height:68vh;border:1px solid var(--line);border-radius:12px;background:var(--card)}
-table{width:100%;min-width:720px;border-collapse:separate;border-spacing:0}
-table.assignment-table{min-width:480px}
-th,td{padding:11px 13px;text-align:left;white-space:nowrap;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
-th:last-child,td:last-child{border-right:0}
-thead th{position:sticky;top:0;z-index:2;background:#252f3d;color:#dce7f5;font-weight:650;letter-spacing:.02em;box-shadow:0 1px 0 var(--line)}
-tbody tr:nth-child(even) td{background:var(--row-alt)}
-tbody tr:hover td{background:var(--row-hover)}
-tbody tr:last-child td{border-bottom:0}
-.summary-cards{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px}
-.summary-card{flex:1;min-width:150px;padding:16px;background:var(--card-raised);border:1px solid var(--line);border-radius:12px;text-align:center}
-.summary-value{font-size:24px;font-weight:700}
-.summary-value.primary{color:var(--primary)}
-.today-work-item{padding:10px 0;border-bottom:1px solid var(--line)}
-.history-week{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--card-raised)}
-.history-week summary{cursor:pointer;padding:12px 14px;color:var(--text);font-weight:600;user-select:none}
-.history-week summary:hover{background:var(--row-hover)}
-.history-week-details{padding:4px 14px 10px;border-top:1px solid var(--line)}
-::-webkit-scrollbar{width:10px;height:10px}
-::-webkit-scrollbar-track{background:var(--bg)}
-::-webkit-scrollbar-thumb{background:#3b4655;border:2px solid var(--bg);border-radius:8px}
-@media(max-width:640px){
-  .container{padding:12px}
-  .topbar{padding:12px 14px}
-  .card{padding:14px}
-  .tabs{gap:0}
-  .tab{padding:11px 12px}
-  .clock-actions{flex-direction:column}
-  table{min-width:680px}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f1f5f9;
+  --bg-elev: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f8fafc;
+  --bg-input: #f8fafc;
+  --border: rgba(15, 23, 42, 0.10);
+  --border-strong: rgba(15, 23, 42, 0.20);
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --text-soft: #334155;
+  --primary: #0284c7;
+  --primary-strong: #0369a1;
+  --primary-bg: rgba(2, 132, 199, 0.12);
+  --success: #16a34a;
+  --success-bg: rgba(22, 163, 74, 0.12);
+  --warn: #ca8a04;
+  --warn-bg: rgba(234, 179, 8, 0.16);
+  --danger: #dc2626;
+  --danger-bg: rgba(220, 38, 38, 0.12);
+  --purple: #7c3aed;
+  --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --nav-bg: rgba(255, 255, 255, 0.96);
+  --card: var(--bg-card);
+  --card-raised: var(--bg-card-hover);
+  --muted: var(--text-muted);
+  --line: var(--border);
+  --ok: var(--success);
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+button { cursor: pointer; border: none; background: none; }
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.hidden { display: none !important; }
+
+/* ==================== LOGIN VIEW ==================== */
+.login-wrap {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background:
+    radial-gradient(circle at top right, rgba(56, 189, 248, 0.16), transparent 50%),
+    radial-gradient(circle at bottom left, rgba(167, 139, 250, 0.12), transparent 50%),
+    var(--bg);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 32px 26px;
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.login-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #38bdf8, #6366f1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  color: #fff;
+  margin: 0 auto 14px;
+  box-shadow: 0 8px 20px rgba(56, 189, 248, 0.3);
+}
+
+.login-title { font-size: 22px; font-weight: 800; margin: 0 0 6px; }
+.login-sub { font-size: 13px; color: var(--text-muted); margin: 0 0 22px; }
+.login-fields { text-align: left; }
+.login-fields label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; }
+.login-fields input { width: 100%; margin-bottom: 12px; }
+.login-hint { font-size: 11px; color: var(--text-muted); margin: -6px 0 14px; }
+
+/* ==================== INPUTS ==================== */
+input, select, textarea {
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 9px 12px;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 0.75; }
+input:focus, select:focus, textarea:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-bg);
+}
+input[type="checkbox"] { width: auto; padding: 0; accent-color: var(--primary); }
+textarea { min-height: 70px; resize: vertical; }
+
+/* ==================== BUTTONS ==================== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 13px;
+  background: var(--bg-card-hover);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  transition: transform 0.08s, opacity 0.15s, border-color 0.15s, background 0.15s;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { border-color: var(--primary); }
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn.primary {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.28);
+}
+.btn.primary:hover:not(:disabled) { opacity: 0.94; border-color: transparent; }
+
+.btn.clock-out-btn {
+  background: linear-gradient(135deg, #10b981, #059669);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.28);
+}
+
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+  padding: 7px 10px;
+}
+.btn.ghost:hover:not(:disabled) { color: var(--text); background: var(--bg-card-hover); border-color: transparent; }
+.btn.small { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+.btn.big { padding: 15px 20px; font-size: 16px; font-weight: 700; border-radius: 12px; width: 100%; }
+
+/* ==================== APP SHELL ==================== */
+.app-shell {
+  display: flex;
+  min-height: 100dvh;
+}
+
+/* Desktop Left Sidebar */
+.sidebar {
+  width: 228px;
+  flex-shrink: 0;
+  background: var(--bg-elev);
+  border-right: 1px solid var(--border);
+  display: none;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  padding: 16px 12px;
+  overflow-y: auto;
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 16px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+
+.brand-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #38bdf8, #6366f1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.brand-name { font-weight: 800; font-size: 15px; }
+.brand-sub { font-size: 11px; color: var(--text-muted); }
+
+.nav-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 12px 10px 6px;
+}
+
+.nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  font-weight: 600;
+  color: var(--text-soft);
+  margin-bottom: 3px;
+  text-align: left;
+  transition: background 0.15s, color 0.15s;
+}
+.nav-item:hover { background: var(--bg-card-hover); color: var(--text); }
+.nav-item.active { background: var(--primary-bg); color: var(--primary); }
+
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Main Area */
+.main-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(74px + env(safe-area-inset-bottom));
+}
+
+/* Top Bar */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--nav-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topbar-title {
+  font-size: 16px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  padding: 4px 9px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.role-tag {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--primary-bg);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.content-wrap {
+  padding: 14px;
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Mobile Bottom Navigation */
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 45;
+  background: var(--nav-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+  display: flex;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+}
+
+.bnav-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  transition: background 0.15s, color 0.15s;
+}
+.bnav-btn .bnav-ico { font-size: 20px; line-height: 1.1; }
+.bnav-btn.active { color: var(--primary); background: var(--primary-bg); }
+
+/* ==================== CARDS & CLOCK ==================== */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+}
+
+.card h2 {
+  font-size: 15px;
+  font-weight: 800;
+  margin: 0 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.clock-card {
+  text-align: center;
+  padding: 24px 18px 20px;
+  background:
+    radial-gradient(circle at top center, var(--primary-bg), transparent 65%),
+    var(--bg-card);
+}
+.clock-now {
+  font-size: 46px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.clock-date {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  margin: 6px 0 14px;
+}
+.punch-status {
+  display: inline-block;
+  margin: 0 auto 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--bg-card-hover);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.punch-status[data-state="clocked-in"] {
+  color: var(--success);
+  border-color: rgba(34, 197, 94, 0.4);
+  background: var(--success-bg);
+}
+.punch-status[data-state="clocked-out"] {
+  color: var(--primary);
+  border-color: rgba(56, 189, 248, 0.35);
+  background: var(--primary-bg);
+}
+.punch-status[data-state="error"] {
+  color: var(--danger);
+  border-color: rgba(239, 68, 68, 0.4);
+  background: var(--danger-bg);
+}
+.clock-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+  max-width: 360px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* KPI / Salary Summary Grid */
+.summary-cards {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+.summary-card {
+  padding: 14px 12px;
+  background: var(--bg-card-hover);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.summary-value {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+.summary-value.primary { color: var(--primary); }
+
+/* Schedule Items */
+.today-work-item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.today-work-item:last-child { border-bottom: 0; padding-bottom: 2px; }
+.history-week {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-bottom: 8px;
+  background: var(--bg-card-hover);
+}
+.history-week summary {
+  cursor: pointer;
+  padding: 12px 14px;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 13px;
+  user-select: none;
+}
+.history-week-details {
+  padding: 4px 14px 10px;
+  border-top: 1px solid var(--border);
+}
+
+/* Tables & Toolbars */
+.toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.toolbar label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.table-wrap {
+  overflow: auto;
+  max-height: 68vh;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elev);
+}
+table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+th, td {
+  padding: 10px 11px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-weight: 700;
+  font-size: 11px;
+}
+tbody tr:hover td { background: var(--bg-card-hover); }
+tbody tr:last-child td { border-bottom: 0; }
+
+/* Dialogs & Bottom Sheet */
+dialog.job-select-dialog {
+  width: min(92vw, 460px);
+  padding: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  background: var(--bg-elev);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+dialog.job-select-dialog::backdrop {
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(4px);
+}
+.job-select-dialog h2 { margin: 0 0 14px; font-size: 16px; font-weight: 800; }
+.job-select-dialog label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.job-select-dialog select { width: 100%; min-height: 44px; }
+.job-select-help { min-height: 1.2em; color: var(--text-muted); font-size: 13px; margin: 10px 0 0; }
+.job-select-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.more-sheet {
+  width: 100%;
+  max-width: 520px;
+  background: var(--bg-elev);
+  border-top: 1px solid var(--border-strong);
+  border-radius: 20px 20px 0 0;
+  padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.4);
+}
+.more-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+.more-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 15px 10px;
+  border-radius: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text);
+}
+.more-tile span.ico { font-size: 24px; }
+.more-tile.active { border-color: var(--primary); background: var(--primary-bg); color: var(--primary); }
+
+/* ==================== DESKTOP >= 960px ==================== */
+@media (min-width: 960px) {
+  .sidebar { display: flex; }
+  .bottom-nav { display: none; }
+  .main-col { padding-bottom: 24px; }
+  .content-wrap { padding: 20px 24px; }
+  .summary-cards { grid-template-columns: repeat(4, 1fr); }
+  .clock-card { padding: 32px 24px; }
+  .clock-now { font-size: 56px; }
+}
+@media (max-width: 420px) {
+  .user-pill .role-tag { display: none; }
 }
   </style>
 </head>
 <body>
   <!-- 1. 登入畫面 -->
-  <div id="view-login" class="page-view">
-    <div class="login-wrap">
-      <div class="login-card">
-        <div style="font-size:44px;">⏱</div>
-        <h1 style="font-size:22px;margin:8px 0;">員工打卡系統</h1>
-        <p style="color:var(--muted);font-size:14px;margin-bottom:20px;">請登入系統以開始使用。首次設定密碼請聯絡管理員發送電郵連結。</p>
-        <form id="login-form">
-          <div style="text-align:left;">
-            <label>登入電郵</label>
-            <input name="email" type="text" inputmode="email" autocomplete="username" required placeholder="name@example.com">
-            <p style="color:var(--muted);font-size:12px;margin:0 0 12px;">尚未設定電郵的舊帳號暫時沿用原登入帳號。</p>
-            <label>密碼</label>
-            <input name="password" type="password" required placeholder="請輸入密碼">
-          </div>
-          <button type="submit" class="btn primary" style="width:100%;margin-top:10px;">登入</button>
-        </form>
-        <form id="password-setup-form" style="display:none;text-align:left;">
-          <h2 style="font-size:20px;">設定登入密碼</h2>
-          <p style="color:var(--muted);font-size:14px;">密碼最少 10 個字元。設定連結一小時內有效且只能使用一次。</p>
+  <div id="view-login" class="login-wrap">
+    <div class="login-card">
+      <div class="login-logo">⏱</div>
+      <h1 class="login-title">員工打卡系統</h1>
+      <p class="login-sub">Roller Academy 考勤與計薪平台</p>
+      <form id="login-form">
+        <div class="login-fields">
+          <label for="login-email">登入電郵</label>
+          <input id="login-email" name="email" type="text" inputmode="email" autocomplete="username" required placeholder="name@example.com">
+          <p class="login-hint">尚未設定電郵的舊帳號暫時沿用原登入帳號。</p>
+          <label for="login-password">密碼</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="請輸入密碼">
+        </div>
+        <button type="submit" class="btn primary big" style="margin-top:8px;">登入系統</button>
+      </form>
+      <form id="password-setup-form" style="display:none;text-align:left;">
+        <h2 style="font-size:18px;margin:0 0 8px;">設定登入密碼</h2>
+        <p style="color:var(--text-muted);font-size:13px;margin:0 0 14px;">密碼最少 10 個字元。設定連結一小時內有效且只能使用一次。</p>
+        <div class="login-fields">
           <label>新密碼</label>
           <input name="newPassword" type="password" minlength="10" maxlength="128" required autocomplete="new-password">
           <label>確認新密碼</label>
           <input name="confirmPassword" type="password" minlength="10" maxlength="128" required autocomplete="new-password">
-          <button type="submit" class="btn primary" style="width:100%;margin-top:10px;">設定密碼</button>
-        </form>
+        </div>
+        <button type="submit" class="btn primary big" style="margin-top:8px;">確認設定密碼</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. 主系統外殼（電腦側欄 + 手機底欄） -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- 電腦版左側導航列 -->
+    <aside class="sidebar">
+      <div class="brand-row">
+        <div class="brand-icon">⏱</div>
+        <div>
+          <div class="brand-name">員工打卡系統</div>
+          <div class="brand-sub">Roller Academy</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">個人考勤</div>
+      <button class="nav-item active" data-app-view="clock" type="button"><span>⏱</span><span>上班打卡</span></button>
+      <button class="nav-item" data-app-view="schedule" type="button"><span>📅</span><span>我的排班</span></button>
+      <button class="nav-item" data-app-view="history" type="button"><span>📋</span><span>打卡紀錄</span></button>
+      <button class="nav-item" data-app-view="salary" type="button"><span>💰</span><span>本月薪金</span></button>
+
+      <div class="admin-only hidden">
+        <div class="nav-section-label">管理後台</div>
+        <button class="nav-item" data-app-view="admin-assign" type="button"><span>🗓️</span><span>工作排班</span></button>
+        <button class="nav-item" data-app-view="admin-punches" type="button"><span>🧾</span><span>全部打卡紀錄</span></button>
+        <button class="nav-item" data-app-view="admin-employees" type="button"><span>👥</span><span>員工管理</span></button>
+        <button class="nav-item" data-app-view="admin-employee-rates" type="button"><span>💵</span><span>員工專屬人工</span></button>
+        <button class="nav-item" data-app-view="admin-jobs" type="button"><span>🗂️</span><span>工作項目</span></button>
+        <button class="nav-item" data-app-view="admin-settle" type="button"><span>⚡</span><span>月薪結算</span></button>
+      </div>
+
+      <div class="sidebar-footer">RS Attendance · PWA</div>
+    </aside>
+
+    <!-- 主內容區 -->
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-title" id="topbar-title">⏱ 上班打卡</div>
+        <div class="topbar-actions">
+          <button id="btn-theme-toggle" class="btn small" type="button" title="切換深色／淺色主題">☀️</button>
+          <span class="user-pill">
+            <span id="emp-name-display">--</span>
+            <span id="user-role-tag" class="role-tag">--</span>
+          </span>
+          <button id="btn-emp-logout" class="btn ghost small" type="button">登出</button>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        <!-- ===== 員工端 1：打卡主頁（只保留打卡＋今日安排） ===== -->
+        <section id="page-clock" class="app-section">
+          <div class="card clock-card">
+            <div id="clock-now" class="clock-now">--:--:--</div>
+            <div id="clock-date" class="clock-date"></div>
+            <div id="punch-status" class="punch-status" role="status" aria-live="polite">正在確認打卡狀態…</div>
+            <div class="clock-actions">
+              <button id="btn-clock-in" class="btn primary big" style="display:none;" type="button">⏱ 上班打卡</button>
+              <button id="btn-clock-out" class="btn clock-out-btn big" style="display:none;" type="button">✅ 下班打卡</button>
+            </div>
+            <div style="margin-top:10px;">
+              <button id="btn-adhoc-clock-in" class="btn ghost small" style="display:none;" type="button">＋ 臨時頂更 / 非日曆工作打卡</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>📌 今日工作安排</h2>
+            <div id="today-work-list"><div style="color:var(--text-muted);text-align:center;">載入中…</div></div>
+          </div>
+        </section>
+
+        <!-- ===== 員工端 2：我的排班 ===== -->
+        <section id="page-schedule" class="app-section hidden">
+          <div class="card">
+            <h2>📅 未來三個月工作安排</h2>
+            <div id="employee-future-range" style="color:var(--text-muted);font-size:12px;margin-bottom:10px;"></div>
+            <div id="employee-future-weeks"><div style="color:var(--text-muted);text-align:center;">載入中…</div></div>
+          </div>
+          <div class="card">
+            <h2>🕓 過去三個月工作安排</h2>
+            <div id="employee-past-range" style="color:var(--text-muted);font-size:12px;margin-bottom:10px;"></div>
+            <div id="employee-past-weeks"><div style="color:var(--text-muted);text-align:center;">載入中…</div></div>
+          </div>
+        </section>
+
+        <!-- ===== 員工端 3：打卡紀錄 ===== -->
+        <section id="page-history" class="app-section hidden">
+          <div class="card">
+            <h2>📋 今日及過去三個月打卡記錄</h2>
+            <div id="employee-punch-list" class="table-wrap"><div style="color:var(--text-muted);text-align:center;padding:14px;">載入中…</div></div>
+          </div>
+        </section>
+
+        <!-- ===== 員工端 4：本月薪金 ===== -->
+        <section id="page-salary" class="app-section hidden">
+          <div class="card">
+            <div class="toolbar">
+              <h2 style="margin:0;flex:1;">💰 本月薪金預覽</h2>
+              <label>月份：<input type="month" id="my-salary-month-input"></label>
+              <button id="btn-refresh-my-salary" class="btn small" type="button">更新</button>
+            </div>
+            <div id="my-salary-display"><div style="color:var(--text-muted);text-align:center;">載入中…</div></div>
+          </div>
+        </section>
+
+        <!-- ===== 管理員 1：員工管理 ===== -->
+        <section id="page-admin-employees" class="app-section hidden">
+          <div class="card">
+            <div class="toolbar">
+              <button id="btn-new-employee" class="btn primary small" type="button">＋ 新增員工</button>
+              <button id="btn-refresh-employees" class="btn small" type="button">🔄 重新載入</button>
+            </div>
+            <form id="admin-employee-form" style="display:none;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end;margin-bottom:16px;">
+              <input type="hidden" name="empId">
+              <label>姓名<input name="name" required style="display:block;width:100%;margin-top:6px;"></label>
+              <label>登入電郵<input name="email" type="email" required style="display:block;width:100%;margin-top:6px;"></label>
+              <label>電話<input name="phone" style="display:block;width:100%;margin-top:6px;"></label>
+              <label>角色<select name="role" style="display:block;width:100%;margin-top:6px;"><option value="user">員工</option><option value="admin">管理員</option></select></label>
+              <label>類型<select name="type" style="display:block;width:100%;margin-top:6px;"><option value="fulltime">全職</option><option value="parttime">兼職</option></select></label>
+              <label>狀態<select name="status" style="display:block;width:100%;margin-top:6px;"><option value="active">在職</option><option value="inactive">停用</option></select></label>
+              <label>預設工作編號<select name="defaultJobId" style="display:block;width:100%;margin-top:6px;"></select></label>
+              <label>基本計薪方式<select name="basePayMode" style="display:block;width:100%;margin-top:6px;"><option value="">未設定</option><option value="per_hour">按小時</option><option value="per_job">按次</option></select></label>
+              <label>基本人工（HK$）<input name="basePay" type="number" min="0" step="0.01" style="display:block;width:100%;margin-top:6px;"></label>
+              <label style="grid-column:1/-1;">備註<textarea name="note" style="display:block;width:100%;margin-top:6px;"></textarea></label>
+              <div style="display:flex;gap:8px;"><button id="btn-save-employee" class="btn primary" type="submit">儲存員工</button><button id="btn-cancel-employee-edit" class="btn ghost" type="button">取消</button></div>
+            </form>
+            <div id="admin-employee-list" class="table-wrap"><div style="color:var(--text-muted);text-align:center;padding:14px;">載入中…</div></div>
+          </div>
+        </section>
+
+        <!-- ===== 管理員 2：員工專屬人工 ===== -->
+        <section id="page-admin-employee-rates" class="app-section hidden">
+          <div class="card">
+            <form id="admin-employee-rate-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end;margin-bottom:16px;">
+              <input type="hidden" name="rateId">
+              <label>員工<select name="empId" required style="display:block;width:100%;margin-top:6px;"></select></label>
+              <label>工作項目<select name="jobId" required style="display:block;width:100%;margin-top:6px;"></select></label>
+              <label>計薪方式<select name="mode" required style="display:block;width:100%;margin-top:6px;"><option value="per_hour">按小時</option><option value="per_job">按次</option></select></label>
+              <label>自訂人工（HK$）<input name="pay" type="number" min="0" step="0.01" required style="display:block;width:100%;margin-top:6px;"></label>
+              <label>備註<input name="note" style="display:block;width:100%;margin-top:6px;"></label>
+              <div style="display:flex;gap:8px;"><button class="btn primary" type="submit">儲存專屬人工</button><button id="btn-cancel-rate-edit" class="btn ghost" type="button">清除</button></div>
+            </form>
+            <div id="admin-employee-rate-list" class="table-wrap"><div style="color:var(--text-muted);text-align:center;padding:14px;">載入中…</div></div>
+          </div>
+        </section>
+
+        <!-- ===== 管理員 3：工作項目 ===== -->
+        <section id="page-admin-jobs" class="app-section hidden">
+          <div class="card">
+            <div class="toolbar">
+              <button id="btn-new-job" class="btn primary small" type="button">＋ 新增工作項目</button>
+              <button id="btn-refresh-jobs" class="btn small" type="button">🔄 重新載入</button>
+            </div>
+            <form id="admin-job-form" style="display:none;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end;margin-bottom:16px;">
+              <input type="hidden" name="jobId">
+              <label>工作名稱<input name="name" type="text" maxlength="100" required style="display:block;width:100%;margin-top:6px;"></label>
+              <label>計薪方式
+                <select name="mode" required style="display:block;width:100%;margin-top:6px;">
+                  <option value="per_hour">按小時（時薪 × 工時）</option>
+                  <option value="per_job">按次數（每次固定金額）</option>
+                  <option value="follow_emp">跟隨員工基本人工</option>
+                </select>
+              </label>
+              <label>金額（HK$）<input name="pay" type="number" min="0" step="0.01" style="display:block;width:100%;margin-top:6px;"></label>
+              <div style="display:flex;gap:8px;"><button id="btn-save-job" class="btn primary" type="submit">儲存</button><button id="btn-cancel-job-edit" class="btn ghost" type="button">取消</button></div>
+              <div style="grid-column:1/-1;color:var(--text-muted);font-size:12px;">按小時以實際工時計算；按次使用固定金額；跟隨員工基本人工時不需輸入金額。</div>
+            </form>
+            <div id="admin-job-list" class="table-wrap"><div style="color:var(--text-muted);text-align:center;padding:14px;">載入中…</div></div>
+          </div>
+        </section>
+
+        <!-- ===== 管理員 4：工作排班 ===== -->
+        <section id="page-admin-assign" class="app-section hidden">
+          <div class="card">
+            <div class="toolbar">
+              <label>日期：<input type="date" id="assign-date-input"></label>
+              <label>員工：<select id="assign-employee-name"><option value="">全部員工</option></select></label>
+              <label><input type="checkbox" id="assign-unmatched-only"> 只看未來未配對行程</label>
+              <button id="btn-refresh-assign" class="btn small" type="button">🔍 查詢</button>
+              <button id="btn-sync-assign-calendar" class="btn primary small" type="button">🔄 同步日曆</button>
+            </div>
+            <div id="admin-assign-list" class="table-wrap"><div style="color:var(--text-muted);text-align:center;padding:14px;">請點擊查詢</div></div>
+          </div>
+        </section>
+
+        <!-- ===== 管理員 5：全部打卡紀錄 ===== -->
+        <section id="page-admin-punches" class="app-section hidden">
+          <div class="card">
+            <div class="toolbar">
+              <label>員工：<input type="search" id="punch-employee-name" placeholder="輸入姓名"></label>
+              <label>月份：<input type="month" id="punch-month-input"></label>
+              <button id="btn-refresh-punches" class="btn small" type="button">🔍 查詢</button>
+            </div>
+            <div id="admin-punch-list" class="table-wrap"><div style="color:var(--text-muted);text-align:center;padding:14px;">請點擊查詢</div></div>
+          </div>
+        </section>
+
+        <!-- ===== 管理員 6：月薪結算 ===== -->
+        <section id="page-admin-settle" class="app-section hidden">
+          <div class="card">
+            <div class="toolbar">
+              <label>月份：<input type="month" id="settle-month-input"></label>
+              <button id="btn-do-settle" class="btn primary small" type="button">⚡ 執行本月結算</button>
+              <button id="btn-refresh-settle" class="btn small" type="button">🔍 查詢結算</button>
+            </div>
+            <div id="admin-settle-list" class="table-wrap"><div style="color:var(--text-muted);text-align:center;padding:14px;">請點擊查詢</div></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- 手機版底部導航列 -->
+    <nav class="bottom-nav" aria-label="主要導航">
+      <button class="bnav-btn active" data-app-view="clock" type="button"><span class="bnav-ico">⏱</span><span>打卡</span></button>
+      <button class="bnav-btn" data-app-view="schedule" type="button"><span class="bnav-ico">📅</span><span>排班</span></button>
+      <button class="bnav-btn" data-app-view="history" type="button"><span class="bnav-ico">📋</span><span>紀錄</span></button>
+      <button class="bnav-btn" data-app-view="salary" type="button"><span class="bnav-ico">💰</span><span>薪金</span></button>
+      <button id="bnav-admin-btn" class="bnav-btn admin-only hidden" type="button"><span class="bnav-ico">☰</span><span>管理</span></button>
+    </nav>
+  </div>
+
+  <!-- 手機版「管理後台」底部抽屜 -->
+  <div id="mobile-admin-sheet" class="modal-backdrop hidden">
+    <div class="more-sheet" id="mobile-admin-sheet-box">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <strong style="font-size:15px;">管理後台模組</strong>
+        <button id="btn-close-admin-sheet" class="btn ghost small" type="button">✕ 關閉</button>
+      </div>
+      <div class="more-grid">
+        <button class="more-tile" data-app-view="admin-assign" type="button"><span class="ico">🗓️</span><span>工作排班</span></button>
+        <button class="more-tile" data-app-view="admin-punches" type="button"><span class="ico">🧾</span><span>全部打卡紀錄</span></button>
+        <button class="more-tile" data-app-view="admin-employees" type="button"><span class="ico">👥</span><span>員工管理</span></button>
+        <button class="more-tile" data-app-view="admin-employee-rates" type="button"><span class="ico">💵</span><span>員工專屬人工</span></button>
+        <button class="more-tile" data-app-view="admin-jobs" type="button"><span class="ico">🗂️</span><span>工作項目</span></button>
+        <button class="more-tile" data-app-view="admin-settle" type="button"><span class="ico">⚡</span><span>月薪結算</span></button>
       </div>
     </div>
   </div>
 
-  <!-- 2. 員工打卡主畫面 -->
-  <div id="view-employee" class="page-view" style="display:none;">
-    <div class="app">
-      <header class="topbar">
-        <div class="brand">⏱ 員工打卡系統</div>
-        <div>
-          <span id="emp-name-display" style="margin-right:10px;color:var(--muted);"></span>
-          <button id="btn-emp-logout" class="btn ghost">登出</button>
-        </div>
-      </header>
+  <!-- 對話框：臨時頂更打卡 -->
+  <dialog id="clock-in-job-dialog" class="job-select-dialog" aria-labelledby="clock-in-job-title">
+    <form id="clock-in-job-form">
+      <h2 id="clock-in-job-title">選擇臨時頂更工作項目</h2>
+      <label for="clock-in-assignment">工作項目</label>
+      <select id="clock-in-assignment"></select>
+      <p id="clock-in-job-help" class="job-select-help"></p>
+      <div class="job-select-actions">
+        <button type="button" id="cancel-clock-in-job" class="btn ghost">取消</button>
+        <button type="submit" id="confirm-clock-in-job" class="btn primary">上班打卡</button>
+      </div>
+    </form>
+  </dialog>
 
-      <main class="container">
-        <div class="card clock-card">
-          <div id="clock-now" class="clock-now">--:--:--</div>
-          <div id="clock-date" style="color:var(--muted);margin-bottom:14px;"></div>
-          <div id="punch-status" class="punch-status" role="status" aria-live="polite">正在確認打卡狀態…</div>
-          <div class="clock-actions">
-            <button id="btn-clock-in" class="btn primary big" style="display:none;">上班打卡</button>
-            <button id="btn-clock-out" class="btn primary big" style="display:none;">下班打卡</button>
-          </div>
-          <div style="margin-top:10px;">
-            <button id="btn-adhoc-clock-in" class="btn ghost small" style="display:none;" type="button">臨時頂更 / 非日曆工作打卡</button>
-          </div>
-        </div>
+  <!-- 對話框：下班自動分段確認 -->
+  <dialog id="clock-out-confirm-dialog" class="job-select-dialog" aria-labelledby="clock-out-confirm-title">
+    <form id="clock-out-confirm-form">
+      <h2 id="clock-out-confirm-title">確認今日已完成課堂</h2>
+      <p id="clock-out-summary" class="job-select-help" style="margin:0 0 10px;"></p>
+      <div id="clock-out-shift-list" style="display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto;"></div>
+      <p id="clock-out-total" style="margin:12px 0 0;font-weight:700;color:var(--primary);"></p>
+      <div class="job-select-actions">
+        <button type="button" id="cancel-clock-out-confirm" class="btn ghost">取消</button>
+        <button type="submit" id="submit-clock-out-confirm" class="btn clock-out-btn">確認下班並結算</button>
+      </div>
+    </form>
+  </dialog>
 
-        <dialog id="clock-in-job-dialog" class="job-select-dialog" aria-labelledby="clock-in-job-title">
-          <form id="clock-in-job-form">
-            <h2 id="clock-in-job-title">選擇臨時頂更工作項目</h2>
-            <label for="clock-in-assignment">工作項目</label>
-            <select id="clock-in-assignment"></select>
-            <p id="clock-in-job-help" class="job-select-help"></p>
-            <div class="job-select-actions">
-              <button type="button" id="cancel-clock-in-job" class="btn ghost">取消</button>
-              <button type="submit" id="confirm-clock-in-job" class="btn primary">上班打卡</button>
-            </div>
-          </form>
-        </dialog>
-
-        <dialog id="clock-out-confirm-dialog" class="job-select-dialog" aria-labelledby="clock-out-confirm-title">
-          <form id="clock-out-confirm-form">
-            <h2 id="clock-out-confirm-title">確認今日已完成課堂</h2>
-            <p id="clock-out-summary" class="job-select-help" style="margin:0 0 10px;"></p>
-            <div id="clock-out-shift-list" style="display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto;"></div>
-            <p id="clock-out-total" style="margin:12px 0 0;font-weight:600;color:var(--primary);"></p>
-            <div class="job-select-actions">
-              <button type="button" id="cancel-clock-out-confirm" class="btn ghost">取消</button>
-              <button type="submit" id="submit-clock-out-confirm" class="btn primary">確認下班並結算</button>
-            </div>
-          </form>
-        </dialog>
-
-        <div class="card">
-          <h2>今日工作安排</h2>
-          <div id="today-work-list"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
-        </div>
-
-        <div class="card">
-          <div class="toolbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <h2 style="margin:0;flex:1;">本月薪金預覽</h2>
-            <label>月份：<input type="month" id="my-salary-month-input"></label>
-            <button id="btn-refresh-my-salary" class="btn small">更新</button>
-          </div>
-          <div id="my-salary-display"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
-        </div>
-
-        <div class="card">
-          <h2>過去三個月工作安排</h2>
-          <div id="employee-past-range" style="color:var(--muted);margin-bottom:10px;"></div>
-          <div id="employee-past-weeks"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
-        </div>
-
-        <div class="card">
-          <h2>未來三個月工作安排</h2>
-          <div id="employee-future-range" style="color:var(--muted);margin-bottom:10px;"></div>
-          <div id="employee-future-weeks"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
-        </div>
-
-        <div class="card">
-          <h2>今日及過去三個月打卡記錄</h2>
-          <div id="employee-punch-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
-        </div>
-      </main>
-    </div>
-  </div>
-
-  <!-- 3. 管理員後台畫面 -->
-  <div id="view-admin" class="page-view" style="display:none;">
-    <div class="app">
-      <header class="topbar">
-        <div class="brand">⏱ 打卡系統 · 管理員</div>
-        <div>
-          <span id="admin-name-display" style="margin-right:10px;color:var(--muted);"></span>
-          <button id="btn-admin-logout" class="btn ghost">登出</button>
-        </div>
-      </header>
-
-      <main class="container">
-        <div class="tabs">
-          <button class="tab admin-tab" data-tab="employees">員工管理</button>
-          <button class="tab admin-tab" data-tab="employee-rates">員工專屬人工</button>
-          <button class="tab admin-tab" data-tab="jobs">工作項目</button>
-          <button class="tab admin-tab" data-tab="assign">工作排班</button>
-          <button class="tab admin-tab active" data-tab="punches">打卡紀錄</button>
-          <button class="tab admin-tab" data-tab="settle">月薪結算</button>
-        </div>
-
-        <!-- 1. 員工管理 -->
-        <div id="admin-tab-employees" class="admin-panel card" style="display:none;">
-          <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;">
-            <button id="btn-new-employee" class="btn primary small" type="button">新增員工</button>
-            <button id="btn-refresh-employees" class="btn small">🔄 重新載入員工</button>
-          </div>
-          <form id="admin-employee-form" style="display:none;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;margin-bottom:16px;">
-            <input type="hidden" name="empId">
-            <label>姓名<input name="name" required style="display:block;width:100%;margin-top:6px;"></label>
-            <label>登入電郵<input name="email" type="email" required style="display:block;width:100%;margin-top:6px;"></label>
-            <label>電話<input name="phone" style="display:block;width:100%;margin-top:6px;"></label>
-            <label>角色<select name="role" style="display:block;width:100%;margin-top:6px;"><option value="user">員工</option><option value="admin">管理員</option></select></label>
-            <label>類型<select name="type" style="display:block;width:100%;margin-top:6px;"><option value="fulltime">全職</option><option value="parttime">兼職</option></select></label>
-            <label>狀態<select name="status" style="display:block;width:100%;margin-top:6px;"><option value="active">在職</option><option value="inactive">停用</option></select></label>
-            <label>預設工作編號<select name="defaultJobId" style="display:block;width:100%;margin-top:6px;"></select></label>
-            <label>基本計薪方式<select name="basePayMode" style="display:block;width:100%;margin-top:6px;"><option value="">未設定</option><option value="per_hour">按小時</option><option value="per_job">按次</option></select></label>
-            <label>基本人工（HK$）<input name="basePay" type="number" min="0" step="0.01" style="display:block;width:100%;margin-top:6px;"></label>
-            <label style="grid-column:1/-1;">備註<textarea name="note" style="display:block;width:100%;margin-top:6px;"></textarea></label>
-            <div style="display:flex;gap:8px;"><button id="btn-save-employee" class="btn primary" type="submit">儲存員工</button><button id="btn-cancel-employee-edit" class="btn ghost" type="button">取消</button></div>
-          </form>
-          <div id="admin-employee-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
-        </div>
-
-        <div id="admin-tab-employee-rates" class="admin-panel card" style="display:none;">
-          <form id="admin-employee-rate-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;margin-bottom:16px;">
-            <input type="hidden" name="rateId">
-            <label>員工<select name="empId" required style="display:block;width:100%;margin-top:6px;"></select></label>
-            <label>工作項目<select name="jobId" required style="display:block;width:100%;margin-top:6px;"></select></label>
-            <label>計薪方式<select name="mode" required style="display:block;width:100%;margin-top:6px;"><option value="per_hour">按小時</option><option value="per_job">按次</option></select></label>
-            <label>自訂人工（HK$）<input name="pay" type="number" min="0" step="0.01" required style="display:block;width:100%;margin-top:6px;"></label>
-            <label>備註<input name="note" style="display:block;width:100%;margin-top:6px;"></label>
-            <div style="display:flex;gap:8px;"><button class="btn primary" type="submit">儲存專屬人工</button><button id="btn-cancel-rate-edit" class="btn ghost" type="button">清除表單</button></div>
-          </form>
-          <div id="admin-employee-rate-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
-        </div>
-
-        <!-- 2. 工作項目 -->
-        <div id="admin-tab-jobs" class="admin-panel card" style="display:none;">
-          <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;">
-            <button id="btn-new-job" class="btn primary small" type="button">新增工作項目</button>
-            <button id="btn-refresh-jobs" class="btn small">🔄 重新載入項目</button>
-          </div>
-          <form id="admin-job-form" style="display:none;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;margin-bottom:16px;">
-            <input type="hidden" name="jobId">
-            <label>工作名稱
-              <input name="name" type="text" maxlength="100" required style="display:block;width:100%;margin-top:6px;">
-            </label>
-            <label>計薪方式
-              <select name="mode" required style="display:block;width:100%;margin-top:6px;">
-                <option value="per_hour">按小時（時薪 × 工時）</option>
-                <option value="per_job">按次數（每次固定金額）</option>
-                <option value="follow_emp">跟隨員工基本人工</option>
-              </select>
-            </label>
-            <label>金額（HK$）
-              <input name="pay" type="number" min="0" step="0.01" style="display:block;width:100%;margin-top:6px;">
-            </label>
-            <div style="display:flex;gap:8px;">
-              <button id="btn-save-job" class="btn primary" type="submit">儲存工作項目</button>
-              <button id="btn-cancel-job-edit" class="btn ghost" type="button">取消</button>
-            </div>
-            <div style="grid-column:1/-1;color:var(--muted);font-size:13px;">按小時以實際工時計算；按次使用固定金額；跟隨員工基本人工時不需輸入金額。</div>
-          </form>
-          <div id="admin-job-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
-        </div>
-
-        <!-- 3. 工作排班 -->
-        <div id="admin-tab-assign" class="admin-panel card" style="display:none;">
-          <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <label>選擇日期：<input type="date" id="assign-date-input"></label>
-            <label>員工：
-              <select id="assign-employee-name">
-                <option value="">全部員工</option>
-              </select>
-            </label>
-            <label style="display:flex;align-items:center;gap:6px;">
-              <input type="checkbox" id="assign-unmatched-only"> 只看未來未配對行程
-            </label>
-            <button id="btn-refresh-assign" class="btn small">🔍 查詢排班</button>
-            <button id="btn-sync-assign-calendar" class="btn primary small">🔄 立即同步今日日曆</button>
-          </div>
-          <div id="admin-assign-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">請點擊查詢</div></div>
-        </div>
-
-        <!-- 4. 打卡紀錄 -->
-        <div id="admin-tab-punches" class="admin-panel card">
-          <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;">
-            <label>員工姓名：<input type="search" id="punch-employee-name" placeholder="輸入姓名查詢"></label>
-            <label>月份：<input type="month" id="punch-month-input"></label>
-            <button id="btn-refresh-punches" class="btn small">🔍 查詢打卡紀錄</button>
-          </div>
-          <div id="admin-punch-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">請點擊查詢</div></div>
-        </div>
-
-        <!-- 5. 月薪結算 -->
-        <div id="admin-tab-settle" class="admin-panel card" style="display:none;">
-          <div class="toolbar" style="margin-bottom:12px;display:flex;gap:10px;align-items:center;">
-            <label>選擇月份：<input type="month" id="settle-month-input"></label>
-            <button id="btn-do-settle" class="btn primary small">⚡ 執行本月結算</button>
-            <button id="btn-refresh-settle" class="btn small">🔍 查詢結算紀錄</button>
-          </div>
-          <div id="admin-settle-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">請點擊查詢</div></div>
-        </div>
-      </main>
-    </div>
-  </div>
-
+  <!-- 對話框：修改單堂人工 -->
   <dialog id="assignment-pay-dialog" class="job-select-dialog">
     <form id="assignment-pay-form">
       <h2>修改單堂人工</h2>

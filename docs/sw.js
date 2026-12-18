@@ -1,4 +1,4 @@
-var CACHE_NAME = 'roller-attendance-v3';
+var CACHE_NAME = 'roller-attendance-v4';
 var APP_SHELL = [
   './',
   './index.html',

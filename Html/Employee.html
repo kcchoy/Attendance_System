@@ -1,81 +1,54 @@
-<div class="app">
-  <header class="topbar">
-    <div class="brand">⏱ 員工打卡系統</div>
-    <div>
-      <span id="emp-name-display" style="margin-right:10px;color:var(--muted);"></span>
-      <button id="btn-emp-logout" class="btn ghost">登出</button>
-    </div>
-  </header>
+        <!-- ===== 員工端 1：打卡主頁（只保留打卡＋今日安排） ===== -->
+        <section id="page-clock" class="app-section">
+          <div class="card clock-card">
+            <div id="clock-now" class="clock-now">--:--:--</div>
+            <div id="clock-date" class="clock-date"></div>
+            <div id="punch-status" class="punch-status" role="status" aria-live="polite">正在確認打卡狀態…</div>
+            <div class="clock-actions">
+              <button id="btn-clock-in" class="btn primary big" style="display:none;" type="button">⏱ 上班打卡</button>
+              <button id="btn-clock-out" class="btn clock-out-btn big" style="display:none;" type="button">✅ 下班打卡</button>
+            </div>
+            <div style="margin-top:10px;">
+              <button id="btn-adhoc-clock-in" class="btn ghost small" style="display:none;" type="button">＋ 臨時頂更 / 非日曆工作打卡</button>
+            </div>
+          </div>
 
-  <main class="container">
-    <div class="card clock-card">
-      <div id="clock-now" class="clock-now">--:--:--</div>
-      <div id="clock-date" style="color:var(--muted);margin-bottom:14px;"></div>
-      <div id="punch-status" class="punch-status" role="status" aria-live="polite">正在確認打卡狀態…</div>
-      <div class="clock-actions">
-        <button id="btn-clock-in" class="btn primary big" style="display:none;">上班打卡</button>
-        <button id="btn-clock-out" class="btn primary big" style="display:none;">下班打卡</button>
-      </div>
-      <div style="margin-top:10px;">
-        <button id="btn-adhoc-clock-in" class="btn ghost small" style="display:none;" type="button">臨時頂更 / 非日曆工作打卡</button>
-      </div>
-    </div>
+          <div class="card">
+            <h2>📌 今日工作安排</h2>
+            <div id="today-work-list"><div style="color:var(--text-muted);text-align:center;">載入中…</div></div>
+          </div>
+        </section>
 
-    <dialog id="clock-in-job-dialog" class="job-select-dialog" aria-labelledby="clock-in-job-title">
-      <form id="clock-in-job-form">
-        <h2 id="clock-in-job-title">選擇臨時頂更工作項目</h2>
-        <label for="clock-in-assignment">工作項目</label>
-        <select id="clock-in-assignment"></select>
-        <p id="clock-in-job-help" class="job-select-help"></p>
-        <div class="job-select-actions">
-          <button type="button" id="cancel-clock-in-job" class="btn ghost">取消</button>
-          <button type="submit" id="confirm-clock-in-job" class="btn primary">上班打卡</button>
-        </div>
-      </form>
-    </dialog>
+        <!-- ===== 員工端 2：我的排班 ===== -->
+        <section id="page-schedule" class="app-section hidden">
+          <div class="card">
+            <h2>📅 未來三個月工作安排</h2>
+            <div id="employee-future-range" style="color:var(--text-muted);font-size:12px;margin-bottom:10px;"></div>
+            <div id="employee-future-weeks"><div style="color:var(--text-muted);text-align:center;">載入中…</div></div>
+          </div>
+          <div class="card">
+            <h2>🕓 過去三個月工作安排</h2>
+            <div id="employee-past-range" style="color:var(--text-muted);font-size:12px;margin-bottom:10px;"></div>
+            <div id="employee-past-weeks"><div style="color:var(--text-muted);text-align:center;">載入中…</div></div>
+          </div>
+        </section>
 
-    <dialog id="clock-out-confirm-dialog" class="job-select-dialog" aria-labelledby="clock-out-confirm-title">
-      <form id="clock-out-confirm-form">
-        <h2 id="clock-out-confirm-title">確認今日已完成課堂</h2>
-        <p id="clock-out-summary" class="job-select-help" style="margin:0 0 10px;"></p>
-        <div id="clock-out-shift-list" style="display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto;"></div>
-        <p id="clock-out-total" style="margin:12px 0 0;font-weight:600;color:var(--primary);"></p>
-        <div class="job-select-actions">
-          <button type="button" id="cancel-clock-out-confirm" class="btn ghost">取消</button>
-          <button type="submit" id="submit-clock-out-confirm" class="btn primary">確認下班並結算</button>
-        </div>
-      </form>
-    </dialog>
+        <!-- ===== 員工端 3：打卡紀錄 ===== -->
+        <section id="page-history" class="app-section hidden">
+          <div class="card">
+            <h2>📋 今日及過去三個月打卡記錄</h2>
+            <div id="employee-punch-list" class="table-wrap"><div style="color:var(--text-muted);text-align:center;padding:14px;">載入中…</div></div>
+          </div>
+        </section>
 
-    <div class="card">
-      <h2>今日工作安排</h2>
-      <div id="today-work-list"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
-    </div>
-
-    <div class="card">
-      <div class="toolbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-        <h2 style="margin:0;flex:1;">本月薪金預覽</h2>
-        <label>月份：<input type="month" id="my-salary-month-input"></label>
-        <button id="btn-refresh-my-salary" class="btn small">更新</button>
-      </div>
-      <div id="my-salary-display"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
-    </div>
-
-    <div class="card">
-      <h2>過去三個月工作安排</h2>
-      <div id="employee-past-range" style="color:var(--muted);margin-bottom:10px;"></div>
-      <div id="employee-past-weeks"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
-    </div>
-
-    <div class="card">
-      <h2>未來三個月工作安排</h2>
-      <div id="employee-future-range" style="color:var(--muted);margin-bottom:10px;"></div>
-      <div id="employee-future-weeks"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
-    </div>
-
-    <div class="card">
-      <h2>今日及過去三個月打卡記錄</h2>
-      <div id="employee-punch-list" class="table-wrap"><div style="color:var(--muted);text-align:center;">載入中…</div></div>
-    </div>
-  </main>
-</div>
+        <!-- ===== 員工端 4：本月薪金 ===== -->
+        <section id="page-salary" class="app-section hidden">
+          <div class="card">
+            <div class="toolbar">
+              <h2 style="margin:0;flex:1;">💰 本月薪金預覽</h2>
+              <label>月份：<input type="month" id="my-salary-month-input"></label>
+              <button id="btn-refresh-my-salary" class="btn small" type="button">更新</button>
+            </div>
+            <div id="my-salary-display"><div style="color:var(--text-muted);text-align:center;">載入中…</div></div>
+          </div>
+        </section>
