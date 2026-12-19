@@ -25,7 +25,8 @@ function sendDailyReminders() {
     });
     if (rows.length && e['電郵']) {
       var lines = rows.map(function (a) { return '• ' + a['開始時間'] + '–' + a['結束時間'] + ' ' + a['工作名稱']; });
-      var body = '你好 ' + e['姓名'] + '：\n\n今日工作安排：\n' + lines.join('\n') + '\n\n請記得按時打卡。';
+      var body = '你好 ' + e['姓名'] + '：\n\n今日工作安排：\n' + lines.join('\n') +
+        '\n\n請記得按時打卡：\n' + getFrontendUrl_();
       try {
         MailApp.sendEmail(e['電郵'], '【今日工作提醒】' + today, body);
         sent++;

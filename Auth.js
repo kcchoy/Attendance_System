@@ -8,6 +8,18 @@ var LOGIN_MAX_ATTEMPTS_ = 5;
 var LOGIN_LOCK_SECONDS_ = 15 * 60; // 15 分鐘鎖定
 var PASSWORD_MIN_LENGTH_ = 10;
 var PASSWORD_MAX_LENGTH_ = 128;
+var DEFAULT_FRONTEND_URL_ = 'https://attendance.roller-school.org/';
+
+function getFrontendUrl_() {
+  var configured = '';
+  try {
+    configured = String(PropertiesService.getScriptProperties().getProperty('FRONTEND_URL') || '').trim();
+  } catch (e) {}
+  if (configured && configured.indexOf('script.google.com') === -1) {
+    return configured;
+  }
+  return DEFAULT_FRONTEND_URL_;
+}
 
 function getSecret_() {
   var props = PropertiesService.getScriptProperties();
@@ -368,10 +380,8 @@ function sendPasswordSetupEmail(token, empId) {
   if (!employee['電郵']) throw new Error('員工尚未設定電郵地址。');
 
   var properties = PropertiesService.getScriptProperties();
-  var frontendUrl = String(properties.getProperty('FRONTEND_URL') || '').trim();
-  var webAppUrl = String(ScriptApp.getService().getUrl() || '').trim();
-  var baseUrl = frontendUrl || webAppUrl;
-  if (!baseUrl) throw new Error('找不到前端或 Web App 網址，請先部署 Web App 或設定 FRONTEND_URL。');
+  var baseUrl = getFrontendUrl_();
+  if (!baseUrl) throw new Error('找不到前端網址，請先設定 FRONTEND_URL。');
 
   var setupToken = generateSessionToken_();
   var propertyKey = getPasswordSetupPropertyKey_(empId);
