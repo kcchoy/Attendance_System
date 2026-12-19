@@ -11,6 +11,19 @@
           <input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="請輸入密碼">
         </div>
         <button type="submit" class="btn primary big" style="margin-top:8px;">登入系統</button>
+        <div style="margin-top:12px;text-align:center;">
+          <button type="button" id="btn-show-forgot-password" class="btn ghost small" style="font-size:12px;color:var(--text-muted);">忘記密碼？（僅限系統管理員）</button>
+        </div>
+      </form>
+      <form id="forgot-password-form" style="display:none;text-align:left;">
+        <h2 style="font-size:18px;margin:0 0 8px;">系統管理員重設密碼</h2>
+        <p style="color:var(--text-muted);font-size:13px;margin:0 0 14px;">僅限管理員電郵使用；系統會將一次性重設連結寄往你的電郵（1 小時內有效）。普通員工請聯絡系統管理員。</p>
+        <div class="login-fields">
+          <label for="forgot-email">管理員電郵</label>
+          <input id="forgot-email" name="email" type="email" autocomplete="username" required placeholder="kc@roller-school.org">
+        </div>
+        <button type="submit" id="btn-submit-forgot-password" class="btn primary big" style="margin-top:8px;">寄送重設連結</button>
+        <button type="button" id="btn-back-to-login" class="btn ghost big" style="margin-top:8px;">返回登入</button>
       </form>
       <form id="password-setup-form" style="display:none;text-align:left;">
         <h2 style="font-size:18px;margin:0 0 8px;">設定登入密碼</h2>

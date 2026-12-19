@@ -9,6 +9,30 @@ var LOGIN_LOCK_SECONDS_ = 15 * 60; // 15 分鐘鎖定
 var PASSWORD_MIN_LENGTH_ = 10;
 var PASSWORD_MAX_LENGTH_ = 128;
 var DEFAULT_FRONTEND_URL_ = 'https://attendance.roller-school.org/';
+var SUPER_ADMIN_EMAIL_ = 'kc@roller-school.org';
+
+function isSuperAdmin_(emp) {
+  if (!emp) return false;
+  var email = String(emp['電郵'] || emp.email || '').trim().toLowerCase();
+  var username = String(emp['登入帳號'] || emp.username || '').trim().toLowerCase();
+  return email === SUPER_ADMIN_EMAIL_ || username === SUPER_ADMIN_EMAIL_;
+}
+
+function revokeEmployeeSessions_(empId, keepTokenHash) {
+  var targetId = String(empId || '');
+  if (!targetId) return;
+  var cache = getScriptCacheSafe_();
+  var rows = readAll_('Sessions');
+  for (var i = rows.length - 1; i >= 0; i--) {
+    if (String(rows[i]['empId']) !== targetId) continue;
+    var storedHash = String(rows[i]['token'] || '');
+    if (keepTokenHash && storedHash === keepTokenHash) continue;
+    if (cache && storedHash) {
+      try { cache.remove('SESSION_' + storedHash); } catch (e) {}
+    }
+    deleteRow_('Sessions', rows[i].__row);
+  }
+}
 
 function getFrontendUrl_() {
   var configured = '';
@@ -359,30 +383,37 @@ function requireAdmin_(token) {
   return emp;
 }
 
-function changePassword(token, empId, newPass) {
+function changePassword(token, empId, newPass, currentPass) {
   var actor = requireAuth_(token);
-  if (actor['員工編號'] !== empId && actor['角色'] !== 'admin') {
+  var targetId = String(empId || actor['員工編號'] || '');
+  var isSelf = String(actor['員工編號']) === targetId;
+  if (!isSelf && actor['角色'] !== 'admin') {
     throw new Error('無權修改此密碼。');
   }
-  var row = findRow_('Employees', '員工編號', empId);
+  var row = findRow_('Employees', '員工編號', targetId);
   if (!row) throw new Error('找不到該員工。');
+  if (isSuperAdmin_(row) && !isSuperAdmin_(actor)) {
+    writeAuditLog_('ACCESS_DENIED', targetId, '企圖修改受保護系統管理員密碼', actor);
+    throw new Error('權限不足：只有系統管理員本人可以修改此帳號密碼。');
+  }
+  if (isSelf && row['密碼']) {
+    if (!currentPass || !verifyPassword_(currentPass, row['密碼']).valid) {
+      throw new Error('目前密碼不正確。');
+    }
+  }
   validateNewPassword_(newPass);
   updateRow_('Employees', row.__row, { '密碼': hashPassword_(newPass) });
-  writeAuditLog_('PASSWORD_CHANGED', String(empId), '密碼已修改', actor);
-  return '密碼已修改。';
+  revokeEmployeeSessions_(targetId, isSelf ? sha256Hex_(String(token)) : '');
+  writeAuditLog_('PASSWORD_CHANGED', targetId, isSelf ? '自行修改密碼' : '管理員修改密碼', actor);
+  return { ok: true, msg: '密碼已修改。' };
 }
 
-function sendPasswordSetupEmail(token, empId) {
-  var actor = requireAdmin_(token);
-  var employee = findRow_('Employees', '員工編號', empId);
-  if (!employee) throw new Error('找不到該員工。');
-  if (employee['狀態'] !== 'active') throw new Error('員工帳號已停用，不能發送設定連結。');
-  if (!employee['電郵']) throw new Error('員工尚未設定電郵地址。');
-
+function issuePasswordSetupEmail_(employee, subjectText) {
   var properties = PropertiesService.getScriptProperties();
   var baseUrl = getFrontendUrl_();
   if (!baseUrl) throw new Error('找不到前端網址，請先設定 FRONTEND_URL。');
 
+  var empId = String(employee['員工編號']);
   var setupToken = generateSessionToken_();
   var propertyKey = getPasswordSetupPropertyKey_(empId);
   var tokenHash = hashSetupToken_(setupToken);
@@ -398,9 +429,9 @@ function sendPasswordSetupEmail(token, empId) {
   try {
     MailApp.sendEmail({
       to: String(employee['電郵']),
-      subject: '【員工打卡系統】設定登入密碼',
+      subject: subjectText || '【員工打卡系統】設定登入密碼',
       body: '你好 ' + employee['姓名'] + '：\n\n請在一小時內使用以下連結設定登入密碼：\n' +
-        setupUrl + '\n\n此連結只能使用一次。如非你本人要求，請忽略此郵件並聯絡管理員。'
+        setupUrl + '\n\n此連結只能使用一次。如非你本人要求，請忽略此郵件並聯絡系統管理員。'
     });
   } catch (error) {
     var saved = properties.getProperty(propertyKey);
@@ -409,9 +440,53 @@ function sendPasswordSetupEmail(token, empId) {
     }
     throw new Error('設定連結電郵未能發送：' + error.message);
   }
+}
 
+function sendPasswordSetupEmail(token, empId) {
+  var actor = requireAdmin_(token);
+  var employee = findRow_('Employees', '員工編號', empId);
+  if (!employee) throw new Error('找不到該員工。');
+  if (isSuperAdmin_(employee) && !isSuperAdmin_(actor)) {
+    writeAuditLog_('ACCESS_DENIED', String(empId), '企圖對受保護系統管理員發送密碼設定連結', actor);
+    throw new Error('權限不足：只有系統管理員本人可以發送此帳號的密碼設定連結。');
+  }
+  if (employee['狀態'] !== 'active') throw new Error('員工帳號已停用，不能發送設定連結。');
+  if (!employee['電郵']) throw new Error('員工尚未設定電郵地址。');
+
+  issuePasswordSetupEmail_(employee, '【員工打卡系統】設定登入密碼');
   writeAuditLog_('PASSWORD_SETUP_SENT', String(empId), '已寄送密碼設定連結至 ' + employee['電郵'], actor);
   return { ok: true, msg: '密碼設定連結已寄到 ' + employee['電郵'] + '，一小時內有效。' };
+}
+
+function requestAdminPasswordReset(email) {
+  var normalizedEmail = String(email || '').trim().toLowerCase();
+  var genericResponse = {
+    ok: true,
+    msg: '如果此管理員電郵已登記並啟用，重設密碼連結已寄出（1 小時內有效）。普通員工請聯絡系統管理員重設密碼。'
+  };
+  if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new Error('請輸入有效的管理員電郵地址。');
+  }
+
+  var throttleKey = 'ADMIN_PW_RESET_' + sha256Hex_(normalizedEmail).slice(0, 32);
+  if (!acquireThrottle_(throttleKey, 300)) {
+    writeAuditLog_('ADMIN_PASSWORD_RESET_THROTTLED', normalizedEmail, '5 分鐘內重複要求重設管理員密碼（已節流）', { email: normalizedEmail, role: 'anonymous' });
+    return genericResponse;
+  }
+
+  var employee = getEmployeeByEmail_(normalizedEmail);
+  var isEligibleAdmin = employee &&
+    employee['狀態'] === 'active' &&
+    (String(employee['角色'] || '').toLowerCase() === 'admin' || isSuperAdmin_(employee));
+
+  if (!isEligibleAdmin) {
+    writeAuditLog_('ADMIN_PASSWORD_RESET_IGNORED', normalizedEmail, '非有效管理員電郵，已忽略重設請求', employee || { email: normalizedEmail, role: 'anonymous' });
+    return genericResponse;
+  }
+
+  issuePasswordSetupEmail_(employee, '【員工打卡系統】管理員重設登入密碼');
+  writeAuditLog_('ADMIN_PASSWORD_RESET_SENT', String(employee['員工編號']), '管理員自助請求重設密碼連結，已寄至 ' + employee['電郵'], employee);
+  return genericResponse;
 }
 
 function completePasswordSetup(setupToken, newPassword) {
@@ -453,6 +528,7 @@ function completePasswordSetup(setupToken, newPassword) {
 
     updateRow_('Employees', match.employee.__row, { '密碼': hashPassword_(newPassword) });
     properties.deleteProperty(match.propertyKey);
+    revokeEmployeeSessions_(match.employee['員工編號'], '');
     writeAuditLog_('PASSWORD_SETUP_DONE', String(match.employee['員工編號']), '完成首次／重設密碼設定', match.employee);
     return { ok: true, msg: '密碼已設定，請使用新密碼登入。' };
   } finally {

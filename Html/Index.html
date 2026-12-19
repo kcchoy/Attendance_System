@@ -50,6 +50,7 @@
         <div class="topbar-title" id="topbar-title">⏱ 上班打卡</div>
         <div class="topbar-actions">
           <button id="btn-theme-toggle" class="btn small" type="button" title="切換深色／淺色主題">☀️</button>
+          <button id="btn-change-password" class="btn small" type="button" title="更改密碼">🔑</button>
           <span class="user-pill">
             <span id="emp-name-display">--</span>
             <span id="user-role-tag" class="role-tag">--</span>
@@ -129,6 +130,23 @@
       <label style="margin-top:12px;">自訂人工（留空即清除單堂自訂）</label>
       <input name="pay" type="number" min="0" step="0.01" style="display:block;width:100%;margin-top:6px;">
       <div class="job-select-actions"><button type="button" id="cancel-assignment-pay" class="btn ghost">取消</button><button type="submit" class="btn primary">儲存</button></div>
+    </form>
+  </dialog>
+
+  <!-- 對話框：自行更改密碼 -->
+  <dialog id="change-password-dialog" class="job-select-dialog" aria-labelledby="change-password-title">
+    <form id="change-password-form">
+      <h2 id="change-password-title">更改登入密碼</h2>
+      <label for="cp-current">目前密碼</label>
+      <input id="cp-current" name="currentPassword" type="password" required autocomplete="current-password" style="display:block;width:100%;margin-top:6px;">
+      <label for="cp-new" style="display:block;margin-top:12px;">新密碼（最少 10 個字元）</label>
+      <input id="cp-new" name="newPassword" type="password" minlength="10" maxlength="128" required autocomplete="new-password" style="display:block;width:100%;margin-top:6px;">
+      <label for="cp-confirm" style="display:block;margin-top:12px;">確認新密碼</label>
+      <input id="cp-confirm" name="confirmPassword" type="password" minlength="10" maxlength="128" required autocomplete="new-password" style="display:block;width:100%;margin-top:6px;">
+      <div class="job-select-actions">
+        <button type="button" id="cancel-change-password" class="btn ghost">取消</button>
+        <button type="submit" id="submit-change-password" class="btn primary">確認修改</button>
+      </div>
     </form>
   </dialog>
 

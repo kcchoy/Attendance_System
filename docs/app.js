@@ -278,13 +278,18 @@ function loadAdminEmployees() {
     var html = '<table><thead><tr><th>員工編號</th><th>姓名</th><th>登入電郵</th><th>角色</th><th>類型</th><th>預設工作編號</th><th>基本計薪</th><th>狀態</th><th>操作</th></tr></thead><tbody>';
     res.forEach(function(e) {
       var canSend = e.email && e.status === 'active';
+      var isTargetSuperAdmin = String(e.email || '').trim().toLowerCase() === 'kc@roller-school.org';
+      var isActorSuperAdmin = AUTH.user && String(AUTH.user.email || '').trim().toLowerCase() === 'kc@roller-school.org';
+      var actionCell = (isTargetSuperAdmin && !isActorSuperAdmin)
+        ? '<span style="color:var(--text-muted);font-size:12px;">🔒 系統管理員受保護</span>'
+        : '<button type="button" class="btn small btn-edit-employee" data-emp-id="' +
+          escapeHtml(e.empId) + '">編輯</button> <button type="button" class="btn small btn-send-password-setup" data-emp-id="' +
+          escapeHtml(e.empId) + '"' + (canSend ? '' : ' disabled') + '>寄送設定連結</button>';
       html += '<tr><td>' + escapeHtml(e.empId) + '</td><td>' + escapeHtml(e.name) + '</td><td>' + escapeHtml(e.email) +
         '</td><td>' + escapeHtml(e.role) + '</td><td>' + escapeHtml(e.type) +
         '</td><td>' + escapeHtml(e.defaultJobId || '') +
         '</td><td>' + escapeHtml(e.basePayMode ? (e.basePayMode === 'per_hour' ? '時薪 $' : '按次 $') + e.basePay : '-') +
-        '</td><td>' + escapeHtml(e.status) + '</td><td><button type="button" class="btn small btn-edit-employee" data-emp-id="' +
-        escapeHtml(e.empId) + '">編輯</button> <button type="button" class="btn small btn-send-password-setup" data-emp-id="' +
-        escapeHtml(e.empId) + '"' + (canSend ? '' : ' disabled') + '>寄送設定連結</button></td></tr>';
+        '</td><td>' + escapeHtml(e.status) + '</td><td>' + actionCell + '</td></tr>';
     });
     html += '</tbody></table>';
     el.innerHTML = html;
@@ -371,9 +376,87 @@ function sendEmployeePasswordSetup(button) {
 
 function showPasswordSetup() {
   var loginForm = document.getElementById('login-form');
+  var forgotForm = document.getElementById('forgot-password-form');
   var setupForm = document.getElementById('password-setup-form');
   if (loginForm) loginForm.style.display = 'none';
+  if (forgotForm) forgotForm.style.display = 'none';
   if (setupForm) setupForm.style.display = 'block';
+}
+
+function toggleForgotPasswordForm(show) {
+  var loginForm = document.getElementById('login-form');
+  var forgotForm = document.getElementById('forgot-password-form');
+  var setupForm = document.getElementById('password-setup-form');
+  if (setupForm) setupForm.style.display = 'none';
+  if (loginForm) loginForm.style.display = show ? 'none' : 'block';
+  if (forgotForm) {
+    forgotForm.style.display = show ? 'block' : 'none';
+    if (show) {
+      forgotForm.reset();
+      var loginEmailEl = document.getElementById('login-email');
+      var forgotEmailEl = document.getElementById('forgot-email');
+      if (forgotEmailEl && loginEmailEl && loginEmailEl.value) {
+        forgotEmailEl.value = loginEmailEl.value.trim();
+      }
+      if (forgotEmailEl) forgotEmailEl.focus();
+    }
+  }
+}
+
+function handleForgotPassword(e) {
+  e.preventDefault();
+  var form = document.getElementById('forgot-password-form');
+  var btn = document.getElementById('btn-submit-forgot-password');
+  var email = form && form.email ? String(form.email.value || '').trim() : '';
+  if (!email) { alert('請輸入管理員電郵地址。'); return; }
+  if (btn) btn.disabled = true;
+  callApi('requestAdminPasswordReset', email).then(function(res) {
+    alert((res && res.msg) || '如果此管理員電郵已登記並啟用，重設密碼連結已寄出。');
+    toggleForgotPasswordForm(false);
+  }).catch(function() {}).finally(function() {
+    if (btn) btn.disabled = false;
+  });
+}
+
+function openChangePasswordDialog() {
+  var dialog = document.getElementById('change-password-dialog');
+  var form = document.getElementById('change-password-form');
+  if (!dialog || !form) return;
+  form.reset();
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', 'open');
+}
+
+function closeChangePasswordDialog() {
+  var dialog = document.getElementById('change-password-dialog');
+  if (!dialog) return;
+  if (typeof dialog.close === 'function') dialog.close();
+  else dialog.removeAttribute('open');
+}
+
+function handleChangePassword(e) {
+  e.preventDefault();
+  if (!AUTH.token || !AUTH.user) return;
+  var form = document.getElementById('change-password-form');
+  var btn = document.getElementById('submit-change-password');
+  var currentPass = form.currentPassword.value;
+  var newPass = form.newPassword.value;
+  var confirmPass = form.confirmPassword.value;
+  if (newPass !== confirmPass) {
+    alert('兩次輸入的新密碼不一致。');
+    return;
+  }
+  if (newPass.length < 10) {
+    alert('新密碼最少需要 10 個字元。');
+    return;
+  }
+  if (btn) btn.disabled = true;
+  callApi('changePassword', AUTH.token, AUTH.user.empId, newPass, currentPass).then(function(res) {
+    alert((res && res.msg) || '密碼已修改。');
+    closeChangePasswordDialog();
+  }).catch(function() {}).finally(function() {
+    if (btn) btn.disabled = false;
+  });
 }
 
 function handlePasswordSetup(e) {
@@ -1177,6 +1260,20 @@ document.addEventListener('DOMContentLoaded', function() {
 
   var loginForm = document.getElementById('login-form');
   if (loginForm) loginForm.addEventListener('submit', handleLogin);
+
+  var btnShowForgot = document.getElementById('btn-show-forgot-password');
+  if (btnShowForgot) btnShowForgot.addEventListener('click', function() { toggleForgotPasswordForm(true); });
+  var btnBackLogin = document.getElementById('btn-back-to-login');
+  if (btnBackLogin) btnBackLogin.addEventListener('click', function() { toggleForgotPasswordForm(false); });
+  var forgotForm = document.getElementById('forgot-password-form');
+  if (forgotForm) forgotForm.addEventListener('submit', handleForgotPassword);
+
+  var btnChangePw = document.getElementById('btn-change-password');
+  if (btnChangePw) btnChangePw.addEventListener('click', openChangePasswordDialog);
+  var btnCancelChangePw = document.getElementById('cancel-change-password');
+  if (btnCancelChangePw) btnCancelChangePw.addEventListener('click', closeChangePasswordDialog);
+  var changePwForm = document.getElementById('change-password-form');
+  if (changePwForm) changePwForm.addEventListener('submit', handleChangePassword);
 
   var passwordSetupForm = document.getElementById('password-setup-form');
   if (passwordSetupForm) passwordSetupForm.addEventListener('submit', handlePasswordSetup);

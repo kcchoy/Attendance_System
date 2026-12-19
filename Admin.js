@@ -36,6 +36,24 @@ function saveEmployee(token, data) {
   if (!email) throw new Error('電郵地址為必填項，員工會使用電郵登入。');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('請輸入有效的電郵地址。');
 
+  // 保護超級系統管理員（kc@roller-school.org）：其他人不可修改，亦不可建立／冒用該電郵
+  var targetIsSuperAdmin = (existing && isSuperAdmin_(existing)) || email === SUPER_ADMIN_EMAIL_;
+  if (targetIsSuperAdmin && !isSuperAdmin_(actor)) {
+    writeAuditLog_('ACCESS_DENIED', String((existing && existing['員工編號']) || email), '企圖修改或操作受保護系統管理員資料', actor);
+    throw new Error('權限不足：其他人不可修改系統管理員（' + SUPER_ADMIN_EMAIL_ + '）的資料。');
+  }
+  if (existing && isSuperAdmin_(existing)) {
+    if (email !== SUPER_ADMIN_EMAIL_) {
+      throw new Error('系統管理員主電郵受保護，不可變更。');
+    }
+    if ((data.role || 'admin') !== 'admin') {
+      throw new Error('系統管理員角色受保護，不可降級。');
+    }
+    if ((data.status || 'active') !== 'active') {
+      throw new Error('系統管理員狀態受保護，不可停用。');
+    }
+  }
+
   var duplicateEmail = readAll_('Employees').some(function (employee) {
     return String(employee['電郵'] || '').trim().toLowerCase() === email &&
       String(employee['員工編號']) !== String(data.empId || '');
@@ -118,6 +136,10 @@ function deleteEmployee(token, empId) {
   var actor = requireAdmin_(token);
   var row = findRow_('Employees', '員工編號', empId);
   if (!row) return { ok: false, error: '找不到員工' };
+  if (isSuperAdmin_(row)) {
+    writeAuditLog_('ACCESS_DENIED', String(empId), '企圖停用受保護系統管理員帳號', actor);
+    throw new Error('權限不足：系統管理員（' + SUPER_ADMIN_EMAIL_ + '）帳號受保護，不可停用。');
+  }
   updateRow_('Employees', row.__row, { '狀態': 'inactive' });
   if (typeof writeAuditLog_ === 'function') {
     writeAuditLog_('EMPLOYEE_DISABLED', String(empId), '停用員工：' + (row['姓名'] || ''), actor);

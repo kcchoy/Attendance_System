@@ -21,8 +21,10 @@ var API_ACTIONS_ = {
   checkSession: function (args) { return checkSession(args[0]); },
   logout: function (args) { return logout(args[0]); },
   completePasswordSetup: function (args) { return completePasswordSetup(args[0], args[1]); },
+  requestAdminPasswordReset: function (args) { return requestAdminPasswordReset(args[0]); },
 
   // Authenticated (employee)
+  changePassword: function (args) { return changePassword(args[0], args[1], args[2], args[3]); },
   getPunchStatus: function (args) { return getPunchStatus(args[0]); },
   getTodayWork: function (args) { return getTodayWork(args[0]); },
   listActiveJobs: function (args) { return listActiveJobs(args[0]); },
