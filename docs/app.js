@@ -9,6 +9,58 @@ var ADMIN_EMPLOYEE_RATES = [];
 var ADMIN_ASSIGNMENTS = [];
 var PENDING_CLOCK_OUT_GPS = null;
 var PENDING_CLOCK_OUT_SHIFTS = [];
+var LAST_SESSION_REFRESH_AT = 0;
+
+function isLikelyPersonalMobileDevice() {
+  try {
+    if (window.navigator && window.navigator.standalone === true) return true;
+    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+    if (window.matchMedia && window.matchMedia('(max-width: 959px)').matches) return true;
+  } catch (e) {}
+  return false;
+}
+
+function saveAuthToken(token, rememberDevice, expiresAt) {
+  try { sessionStorage.setItem('AUTH_TOKEN', token); } catch (e) {}
+  if (rememberDevice) {
+    var clientExp = Number(expiresAt) || (Date.now() + 7 * 24 * 60 * 60 * 1000);
+    // 預留 24 小時已上班寬限期交由後端判斷，避免客戶端時差提前清除
+    var payload = JSON.stringify({ token: token, expiresAt: clientExp + 24 * 60 * 60 * 1000 });
+    try { localStorage.setItem('AUTH_TOKEN', payload); } catch (e) {}
+  } else {
+    try { localStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+  }
+}
+
+function loadSavedAuthToken() {
+  try {
+    var sessionTok = sessionStorage.getItem('AUTH_TOKEN');
+    if (sessionTok) return sessionTok;
+  } catch (e) {}
+  try {
+    var raw = localStorage.getItem('AUTH_TOKEN');
+    if (!raw) return '';
+    // 只接受新版 JSON 格式；舊版純文字直接清除
+    if (raw.charAt(0) !== '{') {
+      localStorage.removeItem('AUTH_TOKEN');
+      return '';
+    }
+    var parsed = JSON.parse(raw);
+    if (parsed && parsed.token && (!parsed.expiresAt || Number(parsed.expiresAt) > Date.now())) {
+      try { sessionStorage.setItem('AUTH_TOKEN', parsed.token); } catch (e) {}
+      return String(parsed.token);
+    }
+    localStorage.removeItem('AUTH_TOKEN');
+  } catch (e) {
+    try { localStorage.removeItem('AUTH_TOKEN'); } catch (err) {}
+  }
+  return '';
+}
+
+function clearAuthToken() {
+  try { sessionStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+  try { localStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+}
 
 function formatPunchPayCell(p) {
   if (p.pay === '' || p.pay === null || p.pay === undefined) return '-';
@@ -60,8 +112,7 @@ function callApi(fnName) {
           (msg.indexOf('UNAUTHORIZED') !== -1 || msg.indexOf('未登入') !== -1 || msg.indexOf('登入已過期') !== -1)) {
         AUTH.token = '';
         AUTH.user = null;
-        try { sessionStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
-        try { localStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+        clearAuthToken();
         showView('login');
       }
       if (fnName !== 'checkSession') {
@@ -831,13 +882,15 @@ function handleLogin(e) {
   if (!form) return;
   var email = form.email ? form.email.value : '';
   var p = form.password ? form.password.value : '';
+  var rememberEl = document.getElementById('login-remember');
+  var rememberDevice = Boolean(rememberEl && rememberEl.checked);
 
-  callApi('login', email, p).then(function(res) {
+  callApi('login', email, p, rememberDevice).then(function(res) {
     if (res && res.ok) {
       AUTH.token = res.token;
       AUTH.user = res.employee;
-      try { sessionStorage.setItem('AUTH_TOKEN', res.token); } catch (e) {}
-      try { localStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+      LAST_SESSION_REFRESH_AT = Date.now();
+      saveAuthToken(res.token, rememberDevice, res.expiresAt);
       showView();
     } else {
       alert((res && res.error) ? res.error : '登入失敗');
@@ -849,8 +902,8 @@ function handleLogout() {
   if (AUTH.token) callApi('logout', AUTH.token);
   AUTH.token = '';
   AUTH.user = null;
-  try { sessionStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
-  try { localStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+  LAST_SESSION_REFRESH_AT = 0;
+  clearAuthToken();
   showView('login');
 }
 
@@ -1525,33 +1578,52 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
-  // 主動清除舊版殘留於 localStorage 的憑證（改用 sessionStorage 隔離共用裝置）
-  try { localStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+  // 手機／PWA 預設剔選「個人裝置保持登入」，電腦版預設不剔（保護門市共用電腦）
+  var rememberCheckbox = document.getElementById('login-remember');
+  if (rememberCheckbox) rememberCheckbox.checked = isLikelyPersonalMobileDevice();
+
+  // 手機切回前景時自動靜默續期並更新打卡狀態
+  document.addEventListener('visibilitychange', function() {
+    if (document.visibilityState !== 'visible' || !AUTH.token) return;
+    if (Date.now() - LAST_SESSION_REFRESH_AT < 15 * 60 * 1000) return;
+    LAST_SESSION_REFRESH_AT = Date.now();
+    callApi('checkSession', AUTH.token).then(function(res) {
+      if (res && res.ok) {
+        AUTH.user = res.employee;
+        loadPunchStatus();
+      } else {
+        AUTH.token = '';
+        AUTH.user = null;
+        clearAuthToken();
+        showView('login');
+      }
+    }).catch(function() {});
+  });
 
   var setupTokenMeta = document.querySelector('meta[name="password-setup-token"]');
   PASSWORD_SETUP_TOKEN = (setupTokenMeta && setupTokenMeta.content) ||
     new URLSearchParams(window.location.search).get('setupToken') || '';
   if (PASSWORD_SETUP_TOKEN) {
-    try { sessionStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+    clearAuthToken();
     showPasswordSetup();
     return;
   }
 
-  // 檢查登入 Session
-  var savedToken = '';
-  try { savedToken = sessionStorage.getItem('AUTH_TOKEN') || ''; } catch (e) {}
+  // 檢查登入 Session（優先 sessionStorage，其次個人裝置保持登入之 localStorage）
+  var savedToken = loadSavedAuthToken();
   if (savedToken) {
     callApi('checkSession', savedToken).then(function(res) {
       if (res && res.ok) {
         AUTH.token = savedToken;
         AUTH.user = res.employee;
+        LAST_SESSION_REFRESH_AT = Date.now();
         showView();
       } else {
-        try { sessionStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+        clearAuthToken();
         showView('login');
       }
     }).catch(function() {
-      try { sessionStorage.removeItem('AUTH_TOKEN'); } catch (e) {}
+      clearAuthToken();
       showView('login');
     });
   } else { showView('login'); }

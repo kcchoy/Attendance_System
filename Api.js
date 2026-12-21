@@ -17,9 +17,11 @@
 
 var API_ACTIONS_ = {
   // Public / setup
-  login: function (args) { return login(args[0], args[1]); },
+  login: function (args) { return login(args[0], args[1], args[2]); },
   checkSession: function (args) { return checkSession(args[0]); },
   logout: function (args) { return logout(args[0]); },
+  issueSsoTicket: function (args) { return issueSsoTicket(args[0], args[1]); },
+  redeemSsoTicket: function (args) { return redeemSsoTicket(args[0], args[1]); },
   completePasswordSetup: function (args) { return completePasswordSetup(args[0], args[1]); },
   requestAdminPasswordReset: function (args) { return requestAdminPasswordReset(args[0]); },
 

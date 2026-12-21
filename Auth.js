@@ -2,14 +2,30 @@
  * Auth.gs — 登入、密碼雜湊（SHA-256 + Salt + Pepper）、防爆破鎖定與 Session 管理
  */
 
-var SESSION_TTL_SECONDS_ = 6 * 60 * 60; // 6 小時滾動過期
+var SESSION_TTL_SECONDS_ = 12 * 60 * 60; // 一般登入 12 小時滾動過期
+var SESSION_REMEMBER_TTL_SECONDS_ = 7 * 24 * 60 * 60; // 記住此裝置 7 天滾動過期
+var CACHE_MAX_TTL_SECONDS_ = 6 * 60 * 60; // GAS CacheService 單次上限 6 小時
 var SESSION_SHEET_REFRESH_MS_ = 15 * 60 * 1000; // 減少 Sessions 表寫入頻率
+var SESSION_CLOCKED_IN_GRACE_MS_ = 24 * 60 * 60 * 1000; // 已上班打卡未收工寬限期（24 小時內不踢登出）
+var SSO_TICKET_TTL_SECONDS_ = 180; // 一次性 SSO 交換碼 180 秒有效（用完即毀，支援背景預載）
+var SSO_ALLOWED_APPS_ = {
+  students: { fullTimeOnly: true },
+  receipt:  { fullTimeOnly: true },
+  sales:    { fullTimeOnly: true },
+  skatelog: { fullTimeOnly: false }
+};
 var LOGIN_MAX_ATTEMPTS_ = 5;
 var LOGIN_LOCK_SECONDS_ = 15 * 60; // 15 分鐘鎖定
 var PASSWORD_MIN_LENGTH_ = 10;
 var PASSWORD_MAX_LENGTH_ = 128;
 var DEFAULT_FRONTEND_URL_ = 'https://attendance.roller-school.org/';
 var SUPER_ADMIN_EMAIL_ = 'kc@roller-school.org';
+
+function isFullTimeEmployee_(emp) {
+  if (!emp) return false;
+  var t = String(emp['類型'] || emp.type || '').trim().toLowerCase();
+  return t === 'fulltime' || t === 'full-time' || t === 'full_time' || t === 'ft' || t === '全職';
+}
 
 function isSuperAdmin_(emp) {
   if (!emp) return false;
@@ -212,7 +228,7 @@ function getActiveEmployees_() {
   return readAll_('Employees').filter(function (e) { return e['狀態'] === 'active'; });
 }
 
-function login(email, password) {
+function login(email, password, rememberDevice) {
   var loginValue = String(email || '').trim();
   var rateId = loginValue.toLowerCase();
   if (!loginValue || password === null || password === undefined || String(password) === '') {
@@ -264,32 +280,185 @@ function login(email, password) {
     } catch (e) {}
   }
 
+  var remember = Boolean(rememberDevice);
+  var ttlSec = remember ? SESSION_REMEMBER_TTL_SECONDS_ : SESSION_TTL_SECONDS_;
+  var cacheTtl = Math.min(ttlSec, CACHE_MAX_TTL_SECONDS_);
   var token = generateSessionToken_();
   var tokenHash = sha256Hex_(token);
-  var expiresAtMs = Date.now() + SESSION_TTL_SECONDS_ * 1000;
+  var expiresAtMs = Date.now() + ttlSec * 1000;
   var cache = getScriptCacheSafe_();
   if (cache) {
     try {
       cache.put('SESSION_' + tokenHash, JSON.stringify({
         empId: String(emp['員工編號']),
-        expiresAt: expiresAtMs
-      }), SESSION_TTL_SECONDS_);
+        expiresAt: expiresAtMs,
+        ttlSec: ttlSec,
+        remember: remember
+      }), cacheTtl);
     } catch (e) {}
   }
-  // Sessions 表僅儲存 Token Hash（不存明文 Token）
+  // Sessions 表僅儲存 Token Hash（不存明文 Token），作為跨 6 小時與快取驅逐的持久備援
   appendRow_('Sessions', {
     token: tokenHash,
     empId: emp['員工編號'],
     expiresAt: new Date(expiresAtMs)
   });
 
-  writeAuditLog_('LOGIN_SUCCESS', String(emp['員工編號']), '登入成功' + (check.needsUpgrade ? '（密碼雜湊已自動升級）' : ''), emp);
-  return { ok: true, token: token, employee: sanitizeEmployee_(emp) };
+  writeAuditLog_(
+    'LOGIN_SUCCESS',
+    String(emp['員工編號']),
+    '登入成功' + (remember ? '（記住此裝置 7 天）' : '（12 小時）') + (check.needsUpgrade ? '（密碼雜湊已自動升級）' : ''),
+    emp
+  );
+  return {
+    ok: true,
+    token: token,
+    expiresAt: expiresAtMs,
+    rememberDevice: remember,
+    employee: sanitizeEmployee_(emp),
+    ssoTickets: issueAllSsoTicketsForEmployee_(emp)
+  };
 }
 
 function checkSession(token) {
   var emp = validateSession_(token);
-  return emp ? { ok: true, employee: sanitizeEmployee_(emp) } : { ok: false };
+  return emp ? {
+    ok: true,
+    employee: sanitizeEmployee_(emp),
+    ssoTickets: issueAllSsoTicketsForEmployee_(emp)
+  } : { ok: false };
+}
+
+/**
+ * 一次為該員工權限內所有子系統簽發一次性 SSO Ticket（單次 cache.putAll 零額外延遲）
+ */
+function issueAllSsoTicketsForEmployee_(emp) {
+  var tickets = {};
+  if (!emp) return tickets;
+  var cache = getScriptCacheSafe_();
+  if (!cache) return tickets;
+  var isFt = isFullTimeEmployee_(emp);
+  var empId = String(emp['員工編號']);
+  var now = Date.now();
+  var batch = {};
+  var keys = Object.keys(SSO_ALLOWED_APPS_);
+  for (var i = 0; i < keys.length; i++) {
+    var appKey = keys[i];
+    var rule = SSO_ALLOWED_APPS_[appKey];
+    if (rule.fullTimeOnly && !isFt) continue;
+    var t = generateSessionToken_();
+    tickets[appKey] = t;
+    batch['SSO_TKT_' + sha256Hex_(t)] = JSON.stringify({
+      empId: empId,
+      targetApp: appKey,
+      createdAt: now
+    });
+  }
+  try {
+    if (Object.keys(batch).length > 0) {
+      cache.putAll(batch, SSO_TICKET_TTL_SECONDS_);
+    }
+  } catch (e) {
+    return {};
+  }
+  return tickets;
+}
+
+/**
+ * 簽發一次性短效 SSO 交換碼（60 秒有效、用完即毀，供 work.roller-school.org 單一登入切換子系統）
+ */
+function issueSsoTicket(token, targetApp) {
+  var emp = requireAuth_(token);
+  var appKey = String(targetApp || '').trim().toLowerCase();
+  var rule = SSO_ALLOWED_APPS_[appKey];
+  if (!rule) {
+    return { ok: false, error: '不支援的目標系統' };
+  }
+  if (rule.fullTimeOnly && !isFullTimeEmployee_(emp)) {
+    writeAuditLog_('ACCESS_DENIED', appKey, '兼職員工嘗試 SSO 進入僅限全職系統：' + appKey, emp);
+    return { ok: false, error: '本系統只限全職（full-time）職員登入' };
+  }
+
+  var cache = getScriptCacheSafe_();
+  if (!cache) {
+    return { ok: false, error: '認證快取暫時無法使用，請稍後再試' };
+  }
+  var ticket = generateSessionToken_();
+  var ticketHash = sha256Hex_(ticket);
+  cache.put('SSO_TKT_' + ticketHash, JSON.stringify({
+    empId: String(emp['員工編號']),
+    targetApp: appKey,
+    createdAt: Date.now()
+  }), SSO_TICKET_TTL_SECONDS_);
+
+  return {
+    ok: true,
+    ticket: ticket,
+    targetApp: appKey,
+    expiresIn: SSO_TICKET_TTL_SECONDS_
+  };
+}
+
+/**
+ * 兌換一次性 SSO 交換碼（原子讀取並立即銷毀，絕不可重複使用）
+ */
+function redeemSsoTicket(ticket, targetApp) {
+  var ticketStr = String(ticket || '').trim();
+  var appKey = String(targetApp || '').trim().toLowerCase();
+  var rule = SSO_ALLOWED_APPS_[appKey];
+  if (!ticketStr || ticketStr.length < 32 || !rule) {
+    return { ok: false, error: '單一登入憑證無效或已過期，請重新整理入口頁' };
+  }
+
+  var cache = getScriptCacheSafe_();
+  if (!cache) {
+    return { ok: false, error: '認證快取暫時無法使用，請稍後再試' };
+  }
+
+  var key = 'SSO_TKT_' + sha256Hex_(ticketStr);
+  var raw = null;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) {
+    return { ok: false, error: '驗證繁忙，請稍後再試' };
+  }
+  try {
+    raw = cache.get(key);
+    if (raw) cache.remove(key);
+  } finally {
+    lock.releaseLock();
+  }
+
+  if (!raw) {
+    return { ok: false, error: '單一登入憑證已過期或已被使用，請重新點選系統' };
+  }
+
+  var data = null;
+  try { data = JSON.parse(raw); } catch (e) {}
+  if (!data || !data.empId || data.targetApp !== appKey) {
+    return { ok: false, error: '單一登入憑證與目標系統不符' };
+  }
+
+  var emp = findRow_('Employees', '員工編號', data.empId);
+  if (!emp || emp['狀態'] !== 'active') {
+    return { ok: false, error: '此員工帳號已停用，請聯絡管理員' };
+  }
+  if (rule.fullTimeOnly && !isFullTimeEmployee_(emp)) {
+    writeAuditLog_('ACCESS_DENIED', appKey, '兼職員工嘗試兌換僅限全職系統憑證：' + appKey, emp);
+    return { ok: false, error: '本系統只限全職（full-time）職員登入' };
+  }
+
+  writeAuditLog_('SSO_LOGIN', appKey, '透過單一登入進入系統：' + appKey, emp);
+  return { ok: true, employee: sanitizeEmployee_(emp) };
+}
+
+function isEmployeeCurrentlyClockedIn_(empId) {
+  try {
+    if (typeof getLastEmployeePunch_ !== 'function') return false;
+    var lastPunch = getLastEmployeePunch_(empId, readAll_('Attendance'));
+    return !!(lastPunch && String(lastPunch['打卡類型'] || '').trim() === '入');
+  } catch (e) {
+    return false;
+  }
 }
 
 function validateSession_(token) {
@@ -307,11 +476,14 @@ function validateSession_(token) {
         if (data && data.empId && Number(data.expiresAt) > now) {
           var cachedEmp = findRow_('Employees', '員工編號', data.empId);
           if (cachedEmp && cachedEmp['狀態'] === 'active') {
-            var nextExp = now + SESSION_TTL_SECONDS_ * 1000;
+            var ttlSec = Number(data.ttlSec) || SESSION_TTL_SECONDS_;
+            var nextExp = Math.max(Number(data.expiresAt), now + ttlSec * 1000);
             cache.put('SESSION_' + tokenHash, JSON.stringify({
               empId: String(data.empId),
-              expiresAt: nextExp
-            }), SESSION_TTL_SECONDS_);
+              expiresAt: nextExp,
+              ttlSec: ttlSec,
+              remember: !!data.remember
+            }), Math.min(ttlSec, CACHE_MAX_TTL_SECONDS_));
             return cachedEmp;
           }
           cache.remove('SESSION_' + tokenHash);
@@ -325,13 +497,32 @@ function validateSession_(token) {
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i]['token']) === tokenHash) {
       var exp = new Date(rows[i]['expiresAt']);
-      if (isNaN(exp.getTime()) || exp.getTime() < now) {
+      var emp = findRow_('Employees', '員工編號', rows[i]['empId']);
+      var isExpired = isNaN(exp.getTime()) || exp.getTime() < now;
+      if (isExpired) {
+        var withinGrace = !isNaN(exp.getTime()) && (now - exp.getTime()) <= SESSION_CLOCKED_IN_GRACE_MS_;
+        if (withinGrace && emp && emp['狀態'] === 'active' && isEmployeeCurrentlyClockedIn_(emp['員工編號'])) {
+          var extendedExpMs = now + SESSION_TTL_SECONDS_ * 1000;
+          try { updateRow_('Sessions', rows[i].__row, { expiresAt: new Date(extendedExpMs) }); } catch (e) {}
+          if (cache) {
+            try {
+              cache.put('SESSION_' + tokenHash, JSON.stringify({
+                empId: String(emp['員工編號']),
+                expiresAt: extendedExpMs,
+                ttlSec: SESSION_TTL_SECONDS_,
+                remember: false
+              }), Math.min(SESSION_TTL_SECONDS_, CACHE_MAX_TTL_SECONDS_));
+            } catch (e) {}
+          }
+          return emp;
+        }
         deleteRow_('Sessions', rows[i].__row);
         return null;
       }
-      var emp = findRow_('Employees', '員工編號', rows[i]['empId']);
       if (emp && emp['狀態'] === 'active') {
-        var newExpMs = now + SESSION_TTL_SECONDS_ * 1000;
+        var isRemember = (exp.getTime() - now) > (SESSION_TTL_SECONDS_ * 1000);
+        var sheetTtlSec = isRemember ? SESSION_REMEMBER_TTL_SECONDS_ : SESSION_TTL_SECONDS_;
+        var newExpMs = Math.max(exp.getTime(), now + sheetTtlSec * 1000);
         if (newExpMs - exp.getTime() > SESSION_SHEET_REFRESH_MS_) {
           try { updateRow_('Sessions', rows[i].__row, { expiresAt: new Date(newExpMs) }); } catch (e) {}
         }
@@ -339,8 +530,10 @@ function validateSession_(token) {
           try {
             cache.put('SESSION_' + tokenHash, JSON.stringify({
               empId: String(emp['員工編號']),
-              expiresAt: newExpMs
-            }), SESSION_TTL_SECONDS_);
+              expiresAt: newExpMs,
+              ttlSec: sheetTtlSec,
+              remember: isRemember
+            }), Math.min(sheetTtlSec, CACHE_MAX_TTL_SECONDS_));
           } catch (e) {}
         }
         return emp;

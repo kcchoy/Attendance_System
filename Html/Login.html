@@ -9,6 +9,10 @@
           <p class="login-hint">尚未設定電郵的舊帳號暫時沿用原登入帳號。</p>
           <label for="login-password">密碼</label>
           <input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="請輸入密碼">
+          <label for="login-remember" style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--text-muted);cursor:pointer;font-weight:500;">
+            <input id="login-remember" name="rememberDevice" type="checkbox" style="width:16px;height:16px;margin:0;accent-color:var(--primary);">
+            <span>個人裝置保持登入（打卡期間不登出）</span>
+          </label>
         </div>
         <button type="submit" class="btn primary big" style="margin-top:8px;">登入系統</button>
         <div style="margin-top:12px;text-align:center;">
